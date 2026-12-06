@@ -600,7 +600,7 @@ export const CameraTile: React.FC<CameraTileProps> = ({
 
         {/* Center Diagnostic States (Warm Cream Retro Cards) */}
         {telemetry.status === 'needs-gateway' && parsedRtsp && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#F2EAC5]/95 p-5">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#F2EAC5] p-5">
             <div className="max-w-md w-full rounded-lg border-2 border-[#4C2215] bg-[#FAF5DC] p-4 text-left shadow-[3px_3px_0px_#4C2215]">
               <div className="flex items-center gap-2 text-[#981D26] text-xs font-bold">
                 <Server className="h-4 w-4 shrink-0" />
@@ -656,7 +656,7 @@ export const CameraTile: React.FC<CameraTileProps> = ({
         )}
 
         {telemetry.status === 'error' && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#F2EAC5]/95 p-5">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#F2EAC5] p-5">
             <div className="max-w-sm rounded-lg border-2 border-[#4C2215] bg-[#FAF5DC] p-4 text-left shadow-[3px_3px_0px_#981D26]">
               <p className="inline-block rounded border border-[#4C2215] bg-[#981D26] px-2 py-0.5 text-[11px] font-bold text-[#FAF5DC]">
                 {dict.statusError}

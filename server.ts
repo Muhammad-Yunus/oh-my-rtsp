@@ -17,7 +17,11 @@ const __dirname =
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_CONCURRENT_STREAMS = 16;
 
-function resolveFfmpegPath(): { path: string; available: boolean } {
+function resolveFfmpegConfig(): {
+  path: string;
+  available: boolean;
+  rtspTimeoutFlag: '-stimeout' | '-timeout' | null;
+} {
   const candidates: string[] = [];
   if (process.env.FFMPEG_PATH) {
     candidates.push(process.env.FFMPEG_PATH);
@@ -36,17 +40,36 @@ function resolveFfmpegPath(): { path: string; available: boolean } {
   for (const candidate of candidates) {
     try {
       execFileSync(candidate, ['-version'], { stdio: 'ignore', timeout: 3000 });
-      return { path: candidate, available: true };
+      let rtspTimeoutFlag: '-stimeout' | '-timeout' | null = null;
+      try {
+        const help = execFileSync(candidate, ['-h', 'demuxer=rtsp'], {
+          encoding: 'utf8',
+          timeout: 3000,
+        });
+        if (/^\s*-stimeout\b/m.test(help)) {
+          rtspTimeoutFlag = '-stimeout';
+        } else if (/^\s*-timeout\b/m.test(help)) {
+          rtspTimeoutFlag = '-timeout';
+        }
+      } catch {
+        rtspTimeoutFlag = null;
+      }
+      return { path: candidate, available: true, rtspTimeoutFlag };
     } catch {
       // Try next candidate
     }
   }
-  return { path: process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg', available: false };
+  return {
+    path: process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg',
+    available: false,
+    rtspTimeoutFlag: null,
+  };
 }
 
-const resolvedFfmpeg = resolveFfmpegPath();
+const resolvedFfmpeg = resolveFfmpegConfig();
 const ffmpegPath = resolvedFfmpeg.path;
 const ffmpegAvailable = resolvedFfmpeg.available;
+const ffmpegRtspTimeoutFlag = resolvedFfmpeg.rtspTimeoutFlag;
 
 interface ValidatedRtsp {
   ok: true;
@@ -412,8 +435,9 @@ export async function startServer(options: StartServerOptions = {}) {
     let headerSent = false;
     let stderrTail = '';
     let attemptedTranscodeFallback = mode === 'transcode';
+    let attemptedUdpFallback = false;
 
-    const launchFfmpeg = (useTranscode: boolean) => {
+    const launchFfmpeg = (transport: 'tcp' | 'udp', useTranscode: boolean) => {
       if (closed) return;
       receivedMoov = false;
       headerSent = false;
@@ -423,14 +447,19 @@ export async function startServer(options: StartServerOptions = {}) {
         ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p']
         : ['-c:v', 'copy'];
 
+      const timeoutArgs = ffmpegRtspTimeoutFlag ? [ffmpegRtspTimeoutFlag, '7000000'] : [];
+
       const args = [
         '-hide_banner',
         '-loglevel',
         'warning',
         '-rtsp_transport',
-        'tcp',
-        '-stimeout',
-        '7000000',
+        transport,
+        ...timeoutArgs,
+        '-analyzeduration',
+        '2000000',
+        '-probesize',
+        '2000000',
         '-fflags',
         'nobuffer',
         '-flags',
@@ -476,10 +505,21 @@ export async function startServer(options: StartServerOptions = {}) {
 
       proc.on('close', (code) => {
         if (closed) return;
-        // If copy mode failed before sending frames (e.g. camera uses H.265/HEVC or MJPEG), fallback once to H.264 transcode
+        // Fallback to UDP if embedded RTSP server rejects TCP transport (e.g., 461 Unsupported Transport)
+        if (
+          !receivedMoov &&
+          transport === 'tcp' &&
+          !attemptedUdpFallback &&
+          /461|unsupported transport|protocol not supported/i.test(stderrTail)
+        ) {
+          attemptedUdpFallback = true;
+          launchFfmpeg('udp', useTranscode);
+          return;
+        }
+        // If copy mode failed before sending frames (e.g. missing SPS/PPS extradata, H.265, or MJPEG), fallback once to H.264 transcode
         if (!receivedMoov && !attemptedTranscodeFallback) {
           attemptedTranscodeFallback = true;
-          launchFfmpeg(true);
+          launchFfmpeg(transport, true);
           return;
         }
 
@@ -499,7 +539,7 @@ export async function startServer(options: StartServerOptions = {}) {
       });
     };
 
-    launchFfmpeg(mode === 'transcode');
+    launchFfmpeg('tcp', mode === 'transcode');
 
     ws.on('close', () => {
       closed = true;
