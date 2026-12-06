@@ -48,7 +48,7 @@ oh-my-rtsp/
 ├── docs/
 │   ├── architecture.svg         # System architecture diagram
 │   ├── logo.svg                 # Retro camera emblem
-│   └── preview.jpg              # Application showcase banner
+│   └── preview.png              # Application showcase banner
 ├── electron/
 │   └── main.cjs                 # Electron desktop shell & embedded backend launcher
 ├── src/
@@ -70,7 +70,8 @@ oh-my-rtsp/
 ├── server.ts                    # Express HTTP server, RTSP TCP probe & WS FFmpeg fMP4 relay
 ├── index.html                   # HTML shell, Google Fonts & OpenGraph metadata
 ├── metadata.json                # AI Studio applet metadata
-├── package.json                 # Dependencies and dev/build/start scripts
+├── package.json                 # Dependencies and dev/build/desktop/start scripts
+├── package-lock.json            # Locked npm dependency tree for CI builds
 ├── tsconfig.json                # TypeScript compiler configuration
 └── vite.config.ts               # Vite bundler & Tailwind CSS v4 plugin setup
 ```
@@ -85,9 +86,9 @@ oh-my-rtsp/
 
 1. **Integrated RTSP Relay (`WS /ws/rtsp`)**:
    - Validates `rtsp://` / `rtsps://` targets and blocks unspecified or link-local metadata ranges (`169.254.0.0/16`, `0.0.0.0`).
-   - Spawns `ffmpeg` without shell interpolation (`shell: false`) over RTSP TCP transport (`-stimeout 7000000`, `-fflags nobuffer`, `-flags low_delay`) outputting fragmented MP4 (`frag_keyframe+empty_moov+default_base_moof`).
+   - Probes `ffmpeg -h demuxer=rtsp` at startup to automatically pick `-stimeout` (FFmpeg 4.x) or `-timeout` (FFmpeg 5.0+), then spawns `ffmpeg` without shell interpolation (`shell: false`) outputting fragmented MP4 (`frag_keyframe+empty_moov+default_base_moof`).
    - Inspects the `avcC` atom in the initialization segment to emit exact RFC 6381 MIME strings (`video/mp4; codecs="avc1.PPCCLL"`) to the browser `MediaSource` buffer.
-   - Automatically falls back once from `-c:v copy` to `libx264` ultrafast zerolatency transcoding if the upstream stream fails before `moov` emission.
+   - Automatically falls back to UDP if an embedded RTSP server rejects TCP (`461 Unsupported Transport`), and falls back once from `-c:v copy` to `libx264` ultrafast zerolatency transcoding if the upstream stream fails before `moov` emission.
 2. **Live RTSP Probe (`POST /api/rtsp/probe`)**:
    - Opens a raw Node.js TCP socket to the camera host/port, sends `OPTIONS` and `DESCRIBE`, handles `401 Unauthorized` retries (Basic & MD5 Digest auth), and returns the raw SDP payload to the SDP Inspector view.
 3. **Direct Edge Bypass (`WebRTC WHEP` / `HLS.js` / `MJPEG` / `Local`)**:
@@ -104,7 +105,8 @@ oh-my-rtsp/
 | **Frontend UI** | React 19, TypeScript, Tailwind CSS v4, Lucide Icons | Multi-grid dashboard, retro UI components, digital PTZ |
 | **Media Playback** | MSE (`MediaSource`), `hls.js`, WebRTC (`RTCPeerConnection`), `MediaRecorder` | Low-latency video decoding, snapshots, WebM recording |
 | **Backend Server** | Node.js 22+, Express 4, `ws` (WebSocketServer), `tsx` | Static/Vite serving, REST API, WebSocket fMP4 streaming |
-| **Media Transmuxing** | FFmpeg (`copy` & `libx264` fallback) | RTSP TCP ingestion and fragmented MP4 packaging |
+| **Media Transmuxing** | FFmpeg (`copy`, UDP/TCP & `libx264` fallback) | RTSP ingestion and fragmented MP4 packaging |
+| **Desktop Shell** | Electron 45, `@electron/packager`, `esbuild` | Standalone Windows `.exe` wrapper with bundled backend |
 | **Build Tooling** | Vite 8, `@tailwindcss/vite`, TypeScript (`tsc --noEmit`) | Fast bundling, type checking, production asset build |
 
 ---
