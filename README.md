@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="docs/preview.jpg" alt="Oh My RTSP Multi-Camera Monitor Preview" width="100%" />
+<img src="docs/preview.png" alt="Oh My RTSP Multi-Camera Monitor Preview" width="100%" />
 
 </div>
 
