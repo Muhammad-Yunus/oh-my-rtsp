@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Download, Trash2, Upload } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, MonitorDown, Trash2, Upload } from 'lucide-react';
 import { CameraStream, GatewaySettings, Language } from '../types/stream';
 
 interface SettingsViewProps {
@@ -21,6 +21,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [desktopRelease, setDesktopRelease] = useState<{
+    available: boolean;
+    sizeBytes: number;
+    downloadUrl: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/desktop/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.available) {
+          setDesktopRelease(data);
+        }
+      })
+      .catch(() => {
+        // Ignore when running standalone without desktop artifact
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleExport = () => {
     const payload = {
@@ -186,6 +208,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         )}
       </section>
+
+      {desktopRelease?.available && (
+        <section className="rounded-lg border-2 border-[#4C2215] bg-[#FAF5DC] p-5 space-y-3 shadow-[4px_4px_0px_#4C2215]">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-display text-sm font-bold text-[#4C2215]">
+                {lang === 'id' ? 'Aplikasi Desktop Windows (.exe)' : 'Windows Desktop App (.exe)'}
+              </h2>
+              <p className="mt-1 text-xs text-[#6E3B2A]">
+                {lang === 'id'
+                  ? `Ekstrak ZIP dan jalankan Oh My RTSP.exe (${Math.round(desktopRelease.sizeBytes / (1024 * 1024))} MB).`
+                  : `Extract the ZIP and launch Oh My RTSP.exe (${Math.round(desktopRelease.sizeBytes / (1024 * 1024))} MB).`}
+              </p>
+            </div>
+            <a
+              href={desktopRelease.downloadUrl}
+              download="Oh-My-RTSP-win32-x64.zip"
+              className="inline-flex items-center gap-2 rounded-md border-2 border-[#4C2215] bg-[#E03C30] px-4 py-2 text-xs font-bold text-[#FAF5DC] shadow-[2px_2px_0px_#4C2215] hover:bg-[#C72F24] transition-colors"
+            >
+              <MonitorDown className="h-4 w-4" />
+              {lang === 'id' ? 'Unduh Oh-My-RTSP-win32-x64.zip' : 'Download Oh-My-RTSP-win32-x64.zip'}
+            </a>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

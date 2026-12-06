@@ -323,6 +323,27 @@ export async function startServer(options: StartServerOptions = {}) {
     });
   });
 
+  const desktopZipPath = path.resolve(process.cwd(), 'release', 'Oh-My-RTSP-win32-x64.zip');
+
+  app.get('/api/desktop/status', (_req, res) => {
+    const available = fs.existsSync(desktopZipPath);
+    const sizeBytes = available ? fs.statSync(desktopZipPath).size : 0;
+    res.json({
+      available,
+      filename: 'Oh-My-RTSP-win32-x64.zip',
+      sizeBytes,
+      downloadUrl: '/download/Oh-My-RTSP-win32-x64.zip',
+    });
+  });
+
+  app.get('/download/Oh-My-RTSP-win32-x64.zip', (_req, res) => {
+    if (!fs.existsSync(desktopZipPath)) {
+      res.status(404).json({ ok: false, error: 'Desktop release archive not built yet. Run npm run dist:win.' });
+      return;
+    }
+    res.download(desktopZipPath, 'Oh-My-RTSP-win32-x64.zip');
+  });
+
   app.post('/api/rtsp/probe', async (req, res) => {
     const validated = validateRtspUrl(req.body?.url);
     if (!validated.ok) {

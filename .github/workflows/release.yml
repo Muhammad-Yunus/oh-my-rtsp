@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,19 +20,25 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install
 
       - name: Build Windows Electron package
         run: npm run dist:win
 
       - name: Archive Windows release
         shell: pwsh
-        run: Compress-Archive -Path "release/Oh My RTSP-win32-x64/*" -DestinationPath "release/Oh-My-RTSP-win32-x64.zip"
+        run: Compress-Archive -Path "release/Oh My RTSP-win32-x64" -DestinationPath "release/Oh-My-RTSP-win32-x64.zip" -Force
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Oh-My-RTSP-win32-x64
+          path: release/Oh-My-RTSP-win32-x64.zip
 
       - name: Upload to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: release/Oh-My-RTSP-win32-x64.zip
