@@ -292,9 +292,20 @@ export default function App() {
               e.preventDefault();
               setActiveTab('monitor');
             }}
-            className="font-display text-lg font-extrabold tracking-tight text-[#4C2215] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 font-display text-lg font-extrabold tracking-tight text-[#4C2215] whitespace-nowrap shrink-0"
           >
-            {dict.brand}
+            <svg
+              viewBox="0 0 32 32"
+              className="h-7 w-7 shrink-0"
+              aria-hidden="true"
+            >
+              <rect x="3" y="8" width="26" height="19" rx="4" fill="#E5A632" stroke="#4C2215" strokeWidth="2.5" />
+              <rect x="8" y="4" width="9" height="4" rx="1.5" fill="#FAF5DC" stroke="#4C2215" strokeWidth="2.5" />
+              <circle cx="16" cy="17.5" r="6" fill="#FAF5DC" stroke="#4C2215" strokeWidth="2.5" />
+              <circle cx="16" cy="17.5" r="2.5" fill="#4C2215" />
+              <circle cx="24" cy="12" r="1.8" fill="#E03C30" />
+            </svg>
+            <span>{dict.brand}</span>
           </a>
         </div>
 

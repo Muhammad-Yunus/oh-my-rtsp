@@ -1,6 +1,9 @@
 <div align="center">
 
-# Oh My RTSP
+<h1>
+  <img src="docs/logo.svg" alt="Oh My RTSP Icon" width="32" align="absmiddle" />
+  &nbsp;Oh My RTSP
+</h1>
 
 **Retro-styled multi-camera RTSP, WebRTC, HLS, and MJPEG surveillance monitor with an integrated Node.js + FFmpeg WebSocket fMP4 relay.**
 
@@ -39,9 +42,15 @@
 
 ```text
 oh-my-rtsp/
+├── .github/
+│   └── workflows/
+│       └── release.yml          # Auto-build & upload Windows .exe to GitHub Releases
 ├── docs/
 │   ├── architecture.svg         # System architecture diagram
+│   ├── logo.svg                 # Retro camera emblem
 │   └── preview.jpg              # Application showcase banner
+├── electron/
+│   └── main.cjs                 # Electron desktop shell & embedded backend launcher
 ├── src/
 │   ├── components/
 │   │   ├── CameraModal.tsx      # Add/edit camera form dialog
@@ -139,6 +148,23 @@ npm run build
 
 # Start production server on port 3000
 NODE_ENV=production npm start
+```
+
+### Build Windows Desktop App (`.exe`)
+
+```bash
+# Bundle frontend + Express/WS server and package Windows x64 executable
+npm run dist:win
+```
+
+Output is written to `release/Oh My RTSP-win32-x64/Oh My RTSP.exe`. For direct `rtsp://` playback on Windows, ensure `ffmpeg.exe` is installed on your system `PATH` or placed at `release/Oh My RTSP-win32-x64/resources/bin/ffmpeg.exe`.
+
+### Publish to GitHub Releases
+
+Push a version tag (`v1.0.0`) to trigger `.github/workflows/release.yml`, or upload the packaged archive manually with the GitHub CLI:
+
+```bash
+gh release create v1.0.0 release/Oh-My-RTSP-win32-x64.zip --title "Oh My RTSP v1.0.0" --generate-notes
 ```
 
 ---

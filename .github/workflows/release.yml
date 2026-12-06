@@ -1,0 +1,37 @@
+name: Release Desktop App (.exe)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Windows Electron package
+        run: npm run dist:win
+
+      - name: Archive Windows release
+        shell: pwsh
+        run: Compress-Archive -Path "release/Oh My RTSP-win32-x64/*" -DestinationPath "release/Oh-My-RTSP-win32-x64.zip"
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/Oh-My-RTSP-win32-x64.zip

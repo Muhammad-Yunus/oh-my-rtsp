@@ -9,20 +9,44 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname =
+  typeof import.meta?.url === 'string'
+    ? path.dirname(fileURLToPath(import.meta.url))
+    : process.cwd();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const MAX_CONCURRENT_STREAMS = 16;
 
-let ffmpegPath = 'ffmpeg';
-let ffmpegAvailable = false;
-try {
-  ffmpegPath = execFileSync('which', ['ffmpeg'], { encoding: 'utf8' }).trim() || 'ffmpeg';
-  ffmpegAvailable = true;
-} catch {
-  ffmpegAvailable = false;
+function resolveFfmpegPath(): { path: string; available: boolean } {
+  const candidates: string[] = [];
+  if (process.env.FFMPEG_PATH) {
+    candidates.push(process.env.FFMPEG_PATH);
+  }
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (resourcesPath) {
+    const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+    candidates.push(path.join(resourcesPath, 'bin', exe));
+    candidates.push(path.join(resourcesPath, exe));
+  }
+  candidates.push(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  if (process.platform !== 'win32') {
+    candidates.push('/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/opt/homebrew/bin/ffmpeg');
+  }
+
+  for (const candidate of candidates) {
+    try {
+      execFileSync(candidate, ['-version'], { stdio: 'ignore', timeout: 3000 });
+      return { path: candidate, available: true };
+    } catch {
+      // Try next candidate
+    }
+  }
+  return { path: process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg', available: false };
 }
+
+const resolvedFfmpeg = resolveFfmpegPath();
+const ffmpegPath = resolvedFfmpeg.path;
+const ffmpegAvailable = resolvedFfmpeg.available;
 
 interface ValidatedRtsp {
   ok: true;
@@ -271,7 +295,19 @@ async function probeRtspCamera(parsed: URL): Promise<{
   });
 }
 
-async function startServer() {
+export interface StartServerOptions {
+  port?: number;
+  host?: string;
+  distDir?: string;
+  isProduction?: boolean;
+}
+
+export async function startServer(options: StartServerOptions = {}) {
+  const listenPort = options.port ?? PORT;
+  const listenHost = options.host ?? '0.0.0.0';
+  const isProd = options.isProduction ?? process.env.NODE_ENV === 'production';
+  const distDir = options.distDir ?? path.resolve(__dirname, 'dist');
+
   const app = express();
   app.use(express.json({ limit: '64kb' }));
 
@@ -448,7 +484,7 @@ async function startServer() {
     // Other upgrade paths (e.g. Vite) fall through cleanly
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -456,7 +492,6 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       const indexPath = path.join(distDir, 'index.html');
@@ -468,9 +503,43 @@ async function startServer() {
     });
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Oh My RTSP server running on http://0.0.0.0:${PORT} (ffmpeg: ${ffmpegAvailable ? 'ready' : 'missing'})`);
+  const actualPort = await new Promise<number>((resolve, reject) => {
+    const onError = (err: Error) => reject(err);
+    server.once('error', onError);
+    server.listen(listenPort, listenHost, () => {
+      server.off('error', onError);
+      const addr = server.address();
+      const boundPort = typeof addr === 'object' && addr ? addr.port : listenPort;
+      console.log(`Oh My RTSP server running on http://${listenHost}:${boundPort} (ffmpeg: ${ffmpegAvailable ? 'ready' : 'missing'})`);
+      resolve(boundPort);
+    });
   });
+
+  return {
+    app,
+    server,
+    wss,
+    port: actualPort,
+    close: async () => {
+      for (const client of activeStreams) {
+        try {
+          client.close(1001);
+        } catch {
+          // ignore
+        }
+      }
+      await new Promise<void>((resolve) => {
+        wss.close(() => {
+          server.close(() => resolve());
+        });
+      });
+    },
+  };
 }
 
-startServer();
+if (process.env.OH_MY_RTSP_EMBEDDED !== '1') {
+  startServer().catch((err) => {
+    console.error('Failed to start Oh My RTSP server:', err);
+    process.exit(1);
+  });
+}
