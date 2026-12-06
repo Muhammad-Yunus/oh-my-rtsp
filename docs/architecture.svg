@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-label="Oh My RTSP System Architecture">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4C2215" />
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#E03C30" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="620" fill="#F2EAC5" />
+  <rect x="16" y="16" width="1168" height="588" rx="14" fill="#FAF5DC" stroke="#4C2215" stroke-width="3" />
+
+  <!-- Top Title Banner -->
+  <rect x="16" y="16" width="1168" height="58" rx="12" fill="#E5A632" stroke="#4C2215" stroke-width="3" />
+  <rect x="16" y="60" width="1168" height="14" fill="#E5A632" />
+  <line x1="16" y1="74" x2="1184" y2="74" stroke="#4C2215" stroke-width="3" />
+  <text x="42" y="52" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="800" fill="#4C2215">OH MY RTSP — SYSTEM ARCHITECTURE</text>
+  <rect x="964" y="30" width="194" height="30" rx="6" fill="#FAF5DC" stroke="#4C2215" stroke-width="2" />
+  <text x="1061" y="50" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#4C2215">PORT 3000 · HTTP + WS</text>
+
+  <!-- Column 1: Camera & Stream Sources -->
+  <text x="165" y="112" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" fill="#4C2215" letter-spacing="1">1. STREAM SOURCES</text>
+
+  <!-- Box 1A: RTSP / RTSPS -->
+  <rect x="48" y="136" width="236" height="128" rx="8" fill="#4C2215" />
+  <rect x="44" y="132" width="236" height="128" rx="8" fill="#FFFBF0" stroke="#4C2215" stroke-width="2.5" />
+  <rect x="44" y="132" width="236" height="30" rx="6" fill="#E03C30" stroke="#4C2215" stroke-width="2.5" />
+  <text x="162" y="152" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFBF0">IP Camera / NVR</text>
+  <text x="60" y="184" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#4C2215">rtsp:// · rtsps://</text>
+  <text x="60" y="206" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#6E3B2A">TCP port 554 (H.264 / HEVC)</text>
+  <text x="60" y="226" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#6E3B2A">Basic &amp; MD5 Digest Auth</text>
+  <text x="60" y="246" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#6E3B2A">RFC 4566 SDP Track Output</text>
+
+  <!-- Box 1B: Direct Browser Protocols -->
+  <rect x="48" y="294" width="236" height="132" rx="8" fill="#4C2215" />
+  <rect x="44" y="290" width="236" height="132" rx="8" fill="#FFFBF0" stroke="#4C2215" stroke-width="2.5" />
+  <rect x="44" y="290" width="236" height="30" rx="6" fill="#E5A632" stroke="#4C2215" stroke-width="2.5" />
+  <text x="162" y="310" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#4C2215">Browser-Native &amp; Gateways</text>
+  <text x="60" y="342" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#4C2215">WebRTC WHEP · go2rtc</text>
+  <text x="60" y="364" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#4C2215">MediaMTX · HLS (.m3u8)</text>
+  <text x="60" y="386" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#4C2215">WS-MSE · HTTP MJPEG</text>
+  <text x="60" y="408" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#6E3B2A">Direct edge signaling / low-latency</text>
+
+  <!-- Box 1C: Local Sources -->
+  <rect x="48" y="454" width="236" height="108" rx="8" fill="#4C2215" />
+  <rect x="44" y="450" width="236" height="108" rx="8" fill="#FFFBF0" stroke="#4C2215" stroke-width="2.5" />
+  <rect x="44" y="450" width="236" height="30" rx="6" fill="#981D26" stroke="#4C2215" stroke-width="2.5" />
+  <text x="162" y="470" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFBF0">Local Hardware &amp; Test</text>
+  <text x="60" y="502" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#4C2215">local://webcam</text>
+  <text x="60" y="524" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#4C2215">local://test-pattern</text>
+  <text x="60" y="544" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#6E3B2A">getUserMedia &amp; SMPTE 30fps Canvas</text>
+
+  <!-- Column 2: Integrated Node.js Backend -->
+  <text x="580" y="112" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" fill="#4C2215" letter-spacing="1">2. NODE.JS / EXPRESS BACKEND (server.ts)</text>
+
+  <rect x="380" y="136" width="404" height="296" rx="10" fill="#4C2215" />
+  <rect x="374" y="130" width="404" height="296" rx="10" fill="#F2EAC5" stroke="#4C2215" stroke-width="3" />
+
+  <!-- Sub-box: WebSocket RTSP Relay -->
+  <rect x="394" y="148" width="364" height="148" rx="8" fill="#FFFBF0" stroke="#4C2215" stroke-width="2.5" />
+  <rect x="394" y="148" width="364" height="30" rx="6" fill="#E5A632" stroke="#4C2215" stroke-width="2.5" />
+  <text x="576" y="168" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="800" fill="#4C2215">WS /ws/rtsp · FFmpeg fMP4 Relay</text>
+  <text x="412" y="200" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="700" fill="#4C2215">• URL guard + SSRF link-local block + cap 16 streams</text>
+  <text x="412" y="222" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" fill="#4C2215">• Zero-reencode transmux (-c:v copy) to fragmented MP4</text>
+  <text x="412" y="244" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" fill="#4C2215">• Auto-fallback to libx264 ultrafast zerolatency</text>
+  <text x="412" y="266" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" fill="#4C2215">• Parses avcC atom -> exact avc1.PPCCLL codec init</text>
+  <text x="412" y="286" font-family="ui-monospace, monospace" font-size="11.5" fill="#6E3B2A">flags: nobuffer · low_delay · frag_keyframe+empty_moov</text>
+
+  <!-- Sub-box: RTSP TCP Probe + Health -->
+  <rect x="394" y="312" width="176" height="96" rx="8" fill="#FFFBF0" stroke="#4C2215" stroke-width="2.5" />
+  <rect x="394" y="312" width="176" height="28" rx="6" fill="#E03C30" stroke="#4C2215" stroke-width="2.5" />
+  <text x="482" y="331" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="800" fill="#FFFBF0">POST /api/rtsp/probe</text>
+  <text x="406" y="358" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600" fill="#4C2215">Raw TCP socket probe</text>
+  <text x="406" y="377" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" fill="#6E3B2A">OPTIONS + DESCRIBE</text>
+  <text x="406" y="396" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" fill="#6E3B2A">Returns live camera SDP</text>
+
+  <rect x="582" y="312" width="176" height="96" rx="8" fill="#FFFBF0" stroke="#4C2215" stroke-width="2.5" />
+  <rect x="582" y="312" width="176" height="28" rx="6" fill="#981D26" stroke="#4C2215" stroke-width="2.5" />
+  <text x="670" y="331" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="800" fill="#FFFBF0">GET /api/health &amp; SPA</text>
+  <text x="594" y="358" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600" fill="#4C2215">FFmpeg readiness check</text>
+  <text x="594" y="377" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" fill="#6E3B2A">Active stream counter</text>
+  <text x="594" y="396" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" fill="#6E3B2A">Vite (dev) / dist (prod)</text>
+
+  <!-- Direct Bypass Lane -->
+  <rect x="374" y="454" width="404" height="58" rx="8" fill="#FFFBF0" stroke="#4C2215" stroke-width="2" stroke-dasharray="6 4" />
+  <text x="576" y="479" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="700" fill="#4C2215">Direct Client Signaling Bypass (Zero Backend Load)</text>
+  <text x="576" y="499" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" fill="#6E3B2A">WHEP · HLS.js · MJPEG · Local Webcam · SMPTE Pattern</text>
+
+  <!-- Column 3: Browser Client -->
+  <text x="1010" y="112" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" fill="#4C2215" letter-spacing="1">3. REACT 19 BROWSER CLIENT</text>
+
+  <rect x="866" y="136" width="292" height="426" rx="10" fill="#4C2215" />
+  <rect x="860" y="130" width="292" height="426" rx="10" fill="#FFFBF0" stroke="#4C2215" stroke-width="3" />
+  <rect x="860" y="130" width="292" height="34" rx="8" fill="#E5A632" stroke="#4C2215" stroke-width="3" />
+  <text x="1006" y="152" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="800" fill="#4C2215">Multi-Protocol Playback &amp; Tools</text>
+
+  <!-- Client sub-cards -->
+  <rect x="878" y="182" width="256" height="92" rx="6" fill="#F2EAC5" stroke="#4C2215" stroke-width="2" />
+  <text x="892" y="204" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#4C2215">Streaming Engines</text>
+  <text x="892" y="224" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• MediaSource Extensions (fMP4)</text>
+  <text x="892" y="242" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• RTCPeerConnection (WHEP)</text>
+  <text x="892" y="260" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• hls.js + Native HLS + MJPEG</text>
+
+  <rect x="878" y="288" width="256" height="106" rx="6" fill="#F2EAC5" stroke="#4C2215" stroke-width="2" />
+  <text x="892" y="310" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#4C2215">Operator Workspace</text>
+  <text x="892" y="330" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• 1x1 / 2x2 / 3x3 / 4x4 Grid</text>
+  <text x="892" y="348" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• Digital PTZ (Wheel + Drag Pan)</text>
+  <text x="892" y="366" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• PNG/JPEG Snapshot Export</text>
+  <text x="892" y="384" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• Client WebM Recording</text>
+
+  <rect x="878" y="408" width="256" height="130" rx="6" fill="#F2EAC5" stroke="#4C2215" stroke-width="2" />
+  <text x="892" y="430" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#4C2215">Diagnostics &amp; Persistence</text>
+  <text x="892" y="450" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• SDP Parser &amp; WebCodecs Probe</text>
+  <text x="892" y="468" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• go2rtc / MediaMTX YAML Gen</text>
+  <text x="892" y="486" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• LocalStorage Camera Profiles</text>
+  <text x="892" y="504" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• JSON Backup Import / Export</text>
+  <text x="892" y="522" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#4C2215">• Bilingual UI (ID / EN)</text>
+
+  <!-- Connection Arrows -->
+  <!-- RTSP -> WS Relay -->
+  <path d="M 280 192 L 368 192" fill="none" stroke="#E03C30" stroke-width="3" marker-end="url(#arrow-accent)" />
+  <text x="324" y="182" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#E03C30">RTSP TCP</text>
+
+  <!-- RTSP -> Probe -->
+  <path d="M 280 228 L 326 228 L 326 360 L 368 360" fill="none" stroke="#4C2215" stroke-width="2.5" marker-end="url(#arrow)" />
+
+  <!-- WS Relay -> Browser MSE -->
+  <path d="M 778 222 L 854 222" fill="none" stroke="#E03C30" stroke-width="3" marker-end="url(#arrow-accent)" />
+  <text x="816" y="212" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#E03C30">WS fMP4</text>
+
+  <!-- Probe -> Browser Inspector -->
+  <path d="M 778 360 L 854 360" fill="none" stroke="#4C2215" stroke-width="2.5" marker-end="url(#arrow)" />
+  <text x="816" y="350" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#4C2215">JSON SDP</text>
+
+  <!-- Direct / Local -> Bypass -> Browser -->
+  <path d="M 280 356 L 324 356 L 324 483 L 368 483" fill="none" stroke="#4C2215" stroke-width="2.5" marker-end="url(#arrow)" />
+  <path d="M 280 504 L 368 504" fill="none" stroke="#4C2215" stroke-width="2.5" marker-end="url(#arrow)" />
+  <path d="M 778 483 L 854 483" fill="none" stroke="#4C2215" stroke-width="2.5" marker-end="url(#arrow)" />
+</svg>

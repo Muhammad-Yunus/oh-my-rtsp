@@ -1,0 +1,6 @@
+{
+  "name": "Oh My RTSP",
+  "description": "Browser-ready RTSP, WebRTC WHEP, HLS, MSE, and MJPEG live camera monitor with integrated FFmpeg fMP4 relay, multi-grid view, digital PTZ, snapshot, recording, and SDP codec inspector.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
