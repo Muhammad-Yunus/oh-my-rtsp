@@ -42,15 +42,10 @@
 
 ```text
 oh-my-rtsp/
-├── .github/
-│   └── workflows/
-│       └── release.yml          # Auto-build & upload Windows .exe to GitHub Releases
 ├── docs/
 │   ├── architecture.svg         # System architecture diagram
 │   ├── logo.svg                 # Retro camera emblem
 │   └── preview.png              # Application showcase banner
-├── electron/
-│   └── main.cjs                 # Electron desktop shell & embedded backend launcher
 ├── src/
 │   ├── components/
 │   │   ├── CameraModal.tsx      # Add/edit camera form dialog
@@ -70,8 +65,8 @@ oh-my-rtsp/
 ├── server.ts                    # Express HTTP server, RTSP TCP probe & WS FFmpeg fMP4 relay
 ├── index.html                   # HTML shell, Google Fonts & OpenGraph metadata
 ├── metadata.json                # AI Studio applet metadata
-├── package.json                 # Dependencies and dev/build/desktop/start scripts
-├── package-lock.json            # Locked npm dependency tree for CI builds
+├── package.json                 # Dependencies and dev/build/start scripts
+├── package-lock.json            # Locked npm dependency tree
 ├── tsconfig.json                # TypeScript compiler configuration
 └── vite.config.ts               # Vite bundler & Tailwind CSS v4 plugin setup
 ```
@@ -106,7 +101,6 @@ oh-my-rtsp/
 | **Media Playback** | MSE (`MediaSource`), `hls.js`, WebRTC (`RTCPeerConnection`), `MediaRecorder` | Low-latency video decoding, snapshots, WebM recording |
 | **Backend Server** | Node.js 22+, Express 4, `ws` (WebSocketServer), `tsx` | Static/Vite serving, REST API, WebSocket fMP4 streaming |
 | **Media Transmuxing** | FFmpeg (`copy`, UDP/TCP & `libx264` fallback) | RTSP ingestion and fragmented MP4 packaging |
-| **Desktop Shell** | Electron 45, `@electron/packager`, `esbuild` | Standalone Windows `.exe` wrapper with bundled backend |
 | **Build Tooling** | Vite 8, `@tailwindcss/vite`, TypeScript (`tsc --noEmit`) | Fast bundling, type checking, production asset build |
 
 ---
@@ -150,23 +144,6 @@ npm run build
 
 # Start production server on port 3000
 NODE_ENV=production npm start
-```
-
-### Build Windows Desktop App (`.exe`)
-
-```bash
-# Bundle frontend + Express/WS server and package Windows x64 executable
-npm run dist:win
-```
-
-Output is written to `release/Oh My RTSP-win32-x64/Oh My RTSP.exe`. For direct `rtsp://` playback on Windows, ensure `ffmpeg.exe` is installed on your system `PATH` or placed at `release/Oh My RTSP-win32-x64/resources/bin/ffmpeg.exe`.
-
-### Publish to GitHub Releases
-
-Push a version tag (`v1.0.0`) to trigger `.github/workflows/release.yml`, or upload the packaged archive manually with the GitHub CLI:
-
-```bash
-gh release create v1.0.0 release/Oh-My-RTSP-win32-x64.zip --title "Oh My RTSP v1.0.0" --generate-notes
 ```
 
 ---
