@@ -66,7 +66,6 @@ oh-my-rtsp/
 ├── index.html                   # HTML shell, Google Fonts & OpenGraph metadata
 ├── metadata.json                # AI Studio applet metadata
 ├── package.json                 # Dependencies and dev/build/start scripts
-├── package-lock.json            # Locked npm dependency tree
 ├── tsconfig.json                # TypeScript compiler configuration
 └── vite.config.ts               # Vite bundler & Tailwind CSS v4 plugin setup
 ```
@@ -160,8 +159,8 @@ FROM node:22-alpine
 RUN apk add --no-cache ffmpeg
 
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci
+COPY package.json ./
+RUN npm install
 
 COPY . .
 RUN npm run build
@@ -186,7 +185,7 @@ docker run -d \
 ### Option 2: Bare-Metal Linux / VM (systemd or PM2)
 
 1. Install Node.js `22+` and `ffmpeg` (`sudo apt install -y ffmpeg`).
-2. Clone the repository, run `npm ci && npm run build`.
+2. Clone the repository, run `npm install && npm run build`.
 3. Run under `NODE_ENV=production node server.ts` via PM2 or `systemd`:
 
 ```bash

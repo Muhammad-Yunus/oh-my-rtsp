@@ -34,8 +34,9 @@ function resolveFfmpegConfig(): {
       execFileSync(candidate, ['-version'], { stdio: 'ignore', timeout: 3000 });
       let rtspTimeoutFlag: '-stimeout' | '-timeout' | null = null;
       try {
-        const help = execFileSync(candidate, ['-h', 'demuxer=rtsp'], {
+        const help = execFileSync(candidate, ['-hide_banner', '-h', 'demuxer=rtsp'], {
           encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
           timeout: 3000,
         });
         if (/^\s*-stimeout\b/m.test(help)) {
