@@ -8,9 +8,9 @@
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
-    "build:server": "esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist-electron/server.cjs",
+    "build:server": "esbuild server.ts --bundle --platform=node --format=cjs --external:vite --minify --outfile=dist-electron/server.cjs",
     "build:desktop": "npm run build && npm run build:server",
-    "dist:win": "npm run build:desktop && electron-packager . \"Oh My RTSP\" --platform=win32 --arch=x64 --out=release --overwrite --asar.unpackDir=dist --ignore=\"^/(src|docs|public|release)\"",
+    "dist:win": "npm run build:desktop && electron-packager . \"Oh My RTSP\" --platform=win32 --arch=x64 --out=release --overwrite --no-prune --asar.unpackDir=dist --ignore=\"^/(src|docs|public|release|node_modules|\\.github|package-lock\\.json|bun\\.lock|README\\.md|tsconfig\\.json|vite\\.config\\.ts|metadata\\.json)\"",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-electron release server.js",
     "lint": "tsc --noEmit"
@@ -38,7 +38,7 @@
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "electron": "^45.6.1",
-    "esbuild": "^0.28.2",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"

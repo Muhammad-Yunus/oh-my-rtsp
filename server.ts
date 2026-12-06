@@ -336,6 +336,29 @@ export async function startServer(options: StartServerOptions = {}) {
     });
   });
 
+  app.get('/api/desktop/chunk', (req, res) => {
+    if (!fs.existsSync(desktopZipPath)) {
+      res.status(404).json({ ok: false, error: 'Desktop release archive not built yet.' });
+      return;
+    }
+    const stat = fs.statSync(desktopZipPath);
+    const offset = Math.max(0, Number.parseInt(String(req.query.offset ?? '0'), 10) || 0);
+    const reqLength = Number.parseInt(String(req.query.length ?? '8388608'), 10) || 8388608;
+    const maxChunk = 12 * 1024 * 1024;
+    const length = Math.min(Math.max(1, reqLength), maxChunk, Math.max(0, stat.size - offset));
+
+    if (offset >= stat.size || length <= 0) {
+      res.status(416).json({ ok: false, error: 'Offset out of range.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Length', String(length));
+    res.setHeader('Cache-Control', 'no-store');
+    const stream = fs.createReadStream(desktopZipPath, { start: offset, end: offset + length - 1 });
+    stream.pipe(res);
+  });
+
   app.get('/download/Oh-My-RTSP-win32-x64.zip', (_req, res) => {
     if (!fs.existsSync(desktopZipPath)) {
       res.status(404).json({ ok: false, error: 'Desktop release archive not built yet. Run npm run dist:win.' });

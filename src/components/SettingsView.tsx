@@ -26,6 +26,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     sizeBytes: number;
     downloadUrl: string;
   } | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<{
+    active: boolean;
+    percent: number;
+    error: string | null;
+  }>({ active: false, percent: 0, error: null });
 
   useEffect(() => {
     let active = true;
@@ -222,15 +227,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   : `Extract the ZIP and launch Oh My RTSP.exe (${Math.round(desktopRelease.sizeBytes / (1024 * 1024))} MB).`}
               </p>
             </div>
-            <a
-              href={desktopRelease.downloadUrl}
-              download="Oh-My-RTSP-win32-x64.zip"
-              className="inline-flex items-center gap-2 rounded-md border-2 border-[#4C2215] bg-[#E03C30] px-4 py-2 text-xs font-bold text-[#FAF5DC] shadow-[2px_2px_0px_#4C2215] hover:bg-[#C72F24] transition-colors"
+            <button
+              type="button"
+              disabled={downloadProgress.active}
+              onClick={async () => {
+                const total = desktopRelease.sizeBytes;
+                const chunkSize = 8 * 1024 * 1024;
+                const chunks: BlobPart[] = [];
+                setDownloadProgress({ active: true, percent: 0, error: null });
+                try {
+                  let offset = 0;
+                  while (offset < total) {
+                    const length = Math.min(chunkSize, total - offset);
+                    const res = await fetch(`/api/desktop/chunk?offset=${offset}&length=${length}`);
+                    if (!res.ok) {
+                      throw new Error(`HTTP ${res.status}`);
+                    }
+                    const buf = await res.arrayBuffer();
+                    chunks.push(buf);
+                    offset += buf.byteLength;
+                    setDownloadProgress({
+                      active: true,
+                      percent: Math.min(100, Math.round((offset / total) * 100)),
+                      error: null,
+                    });
+                  }
+                  const blob = new Blob(chunks, { type: 'application/zip' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'Oh-My-RTSP-win32-x64.zip';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  setDownloadProgress({ active: false, percent: 100, error: null });
+                } catch (err) {
+                  setDownloadProgress({
+                    active: false,
+                    percent: 0,
+                    error: err instanceof Error ? err.message : 'Download failed',
+                  });
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-md border-2 border-[#4C2215] bg-[#E03C30] px-4 py-2 text-xs font-bold text-[#FAF5DC] shadow-[2px_2px_0px_#4C2215] hover:bg-[#C72F24] disabled:opacity-60 transition-colors"
             >
               <MonitorDown className="h-4 w-4" />
-              {lang === 'id' ? 'Unduh Oh-My-RTSP-win32-x64.zip' : 'Download Oh-My-RTSP-win32-x64.zip'}
-            </a>
+              {downloadProgress.active
+                ? `${lang === 'id' ? 'Mengunduh' : 'Downloading'} ${downloadProgress.percent}%`
+                : lang === 'id'
+                ? 'Unduh Oh-My-RTSP-win32-x64.zip'
+                : 'Download Oh-My-RTSP-win32-x64.zip'}
+            </button>
           </div>
+          {downloadProgress.error && (
+            <p className="inline-block rounded border border-[#4C2215] bg-[#981D26] px-2.5 py-1 font-mono text-xs font-bold text-[#FAF5DC]">
+              {downloadProgress.error}
+            </p>
+          )}
         </section>
       )}
     </div>
