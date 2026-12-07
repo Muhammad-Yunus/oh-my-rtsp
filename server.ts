@@ -154,6 +154,75 @@ function findMoovEndOffset(buf: Buffer): number {
   return -1;
 }
 
+/**
+ * Inspects a single MP4 `moof` box to determine whether sample 0 is an IDR/sync keyframe.
+ */
+function isMoofKeyframe(moofBox: Buffer): boolean {
+  let defaultSampleFlags: number | null = null;
+  let firstSampleFlags: number | null = null;
+
+  const scanContainer = (start: number, end: number) => {
+    let off = start;
+    while (off + 8 <= end) {
+      const size = moofBox.readUInt32BE(off);
+      if (size < 8 || off + size > end) break;
+      const type = moofBox.toString('ascii', off + 4, off + 8);
+
+      if (type === 'traf') {
+        scanContainer(off + 8, off + size);
+      } else if (type === 'tfhd' && off + 16 <= off + size) {
+        const tfFlags = moofBox.readUInt32BE(off + 8) & 0xffffff;
+        let p = off + 16; // after version/flags + track_id
+        if (tfFlags & 0x01) p += 8; // base_data_offset
+        if (tfFlags & 0x02) p += 4; // sample_description_index
+        if (tfFlags & 0x08) p += 4; // default_sample_duration
+        if (tfFlags & 0x10) p += 4; // default_sample_size
+        if ((tfFlags & 0x20) && p + 4 <= off + size) {
+          defaultSampleFlags = moofBox.readUInt32BE(p);
+        }
+      } else if (type === 'trun' && off + 16 <= off + size) {
+        const trFlags = moofBox.readUInt32BE(off + 8) & 0xffffff;
+        let p = off + 16; // after version/flags + sample_count
+        if (trFlags & 0x01) p += 4; // data_offset
+        if ((trFlags & 0x04) && p + 4 <= off + size) {
+          firstSampleFlags = moofBox.readUInt32BE(p);
+        } else if ((trFlags & 0x400) && !(trFlags & 0x04)) {
+          if (trFlags & 0x100) p += 4; // sample_duration
+          if (trFlags & 0x200) p += 4; // sample_size
+          if (p + 4 <= off + size) {
+            firstSampleFlags = moofBox.readUInt32BE(p);
+          }
+        }
+      }
+
+      off += size;
+    }
+  };
+
+  scanContainer(8, moofBox.length);
+  const sampleFlags = firstSampleFlags ?? defaultSampleFlags;
+  if (sampleFlags === null) return true;
+  // ISO BMFF sample_is_non_sync_sample bit (0x00010000): 0 means sync/keyframe
+  return (sampleFlags & 0x00010000) === 0;
+}
+
+/**
+ * Reads the total byte size of a top-level MP4 box at `offset`, or -1 if incomplete/invalid.
+ */
+function getMp4BoxSize(buf: Buffer, offset: number): { size: number; type: string } | null {
+  if (offset + 8 > buf.length) return null;
+  const size32 = buf.readUInt32BE(offset);
+  const type = buf.toString('ascii', offset + 4, offset + 8);
+  if (size32 === 1) {
+    if (offset + 16 > buf.length) return null;
+    const size64 = Number(buf.readBigUInt64BE(offset + 8));
+    if (!Number.isFinite(size64) || size64 < 16) return null;
+    return { size: size64, type };
+  }
+  if (size32 < 8) return null;
+  return { size: size32, type };
+}
+
 function buildDigestAuthHeader(
   method: string,
   uri: string,
@@ -390,7 +459,11 @@ async function startServer() {
     let currentProc: ReturnType<typeof spawn> | null = null;
     let receivedMoov = false;
     let headerSent = false;
+    let seenKeyframe = false;
+    let skippedBeforeKeyframe = 0;
+    let streamStartedAt = Date.now();
     let initBuffer: Buffer = Buffer.alloc(0);
+    let fragmentBuffer: Buffer = Buffer.alloc(0);
     let stderrTail = '';
     let attemptedTranscodeFallback = mode === 'transcode';
     let attemptedUdpFallback = false;
@@ -399,11 +472,15 @@ async function startServer() {
       if (closed) return;
       receivedMoov = false;
       headerSent = false;
+      seenKeyframe = false;
+      skippedBeforeKeyframe = 0;
+      streamStartedAt = Date.now();
       initBuffer = Buffer.alloc(0);
+      fragmentBuffer = Buffer.alloc(0);
       stderrTail = '';
 
       const videoArgs = useTranscode
-        ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', '30']
+        ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', '30', '-keyint_min', '15']
         : ['-c:v', 'copy'];
 
       const timeoutArgs = ffmpegRtspTimeoutFlag ? [ffmpegRtspTimeoutFlag, '7000000'] : [];
@@ -416,29 +493,25 @@ async function startServer() {
         transport,
         ...timeoutArgs,
         '-analyzeduration',
-        '500000',
+        '300000',
         '-probesize',
-        '524288',
+        '262144',
         '-fflags',
         '+nobuffer+flush_packets',
         '-flags',
         'low_delay',
-        '-max_delay',
-        '0',
         '-i',
         validated.url,
         '-an',
         ...videoArgs,
         '-flush_packets',
         '1',
+        '-avoid_negative_ts',
+        'make_zero',
         '-f',
         'mp4',
-        '-frag_duration',
-        '150000',
         '-movflags',
-        'empty_moov+default_base_moof',
-        '-reset_timestamps',
-        '1',
+        'empty_moov+default_base_moof+frag_every_frame',
         'pipe:1',
       ];
 
@@ -451,22 +524,77 @@ async function startServer() {
         if (!headerSent) {
           initBuffer = Buffer.concat([initBuffer, chunk]);
           const moovEnd = findMoovEndOffset(initBuffer);
-          if (moovEnd === -1 && !initBuffer.includes(Buffer.from('moof'))) {
+          if (moovEnd === -1) {
             if (initBuffer.length < 256 * 1024) {
               return; // Wait until full ftyp+moov init segment arrives
             }
           }
 
-          const detectedCodec = extractAvcCodecFromMp4(initBuffer) || 'video/mp4; codecs="avc1.640029"';
+          const splitAt = moovEnd !== -1 ? moovEnd : initBuffer.length;
+          const initSegment = initBuffer.subarray(0, splitAt);
+          const trailing = initBuffer.subarray(splitAt);
+          initBuffer = Buffer.alloc(0);
+
+          const detectedCodec = extractAvcCodecFromMp4(initSegment) || 'video/mp4; codecs="avc1.640029"';
           receivedMoov = true;
           headerSent = true;
           ws.send(JSON.stringify({ type: 'mse', value: detectedCodec }));
-          ws.send(initBuffer, { binary: true });
-          initBuffer = Buffer.alloc(0);
-          return;
+          ws.send(initSegment, { binary: true });
+
+          if (trailing.length === 0) {
+            return;
+          }
+          fragmentBuffer = Buffer.from(trailing);
+        } else {
+          fragmentBuffer = fragmentBuffer.length > 0 ? Buffer.concat([fragmentBuffer, chunk]) : chunk;
         }
 
-        ws.send(chunk, { binary: true });
+        // Frame atomic top-level MP4 boxes (`moof` + `mdat` together) so MSE never appends half-fragments
+        let offset = 0;
+        while (offset + 8 <= fragmentBuffer.length) {
+          const firstBox = getMp4BoxSize(fragmentBuffer, offset);
+          if (!firstBox) {
+            // Invalid box header guard: flush raw to avoid stalling
+            ws.send(fragmentBuffer.subarray(offset), { binary: true });
+            offset = fragmentBuffer.length;
+            break;
+          }
+          if (offset + firstBox.size > fragmentBuffer.length) {
+            break; // Wait for remainder of this box
+          }
+
+          if (firstBox.type === 'moof') {
+            const mdatOffset = offset + firstBox.size;
+            const secondBox = getMp4BoxSize(fragmentBuffer, mdatOffset);
+            if (!secondBox || mdatOffset + secondBox.size > fragmentBuffer.length) {
+              break; // Wait until paired `mdat` arrives completely
+            }
+
+            const fragmentEnd = mdatOffset + secondBox.size;
+            if (!seenKeyframe) {
+              const moofSlice = fragmentBuffer.subarray(offset, mdatOffset);
+              if (
+                isMoofKeyframe(moofSlice) ||
+                skippedBeforeKeyframe >= 60 ||
+                Date.now() - streamStartedAt > 2500
+              ) {
+                seenKeyframe = true;
+                ws.send(fragmentBuffer.subarray(offset, fragmentEnd), { binary: true });
+              } else {
+                skippedBeforeKeyframe++;
+              }
+            } else {
+              ws.send(fragmentBuffer.subarray(offset, fragmentEnd), { binary: true });
+            }
+            offset = fragmentEnd;
+          } else {
+            // Other complete top-level box (e.g. sidx/prft/free)
+            ws.send(fragmentBuffer.subarray(offset, offset + firstBox.size), { binary: true });
+            offset += firstBox.size;
+          }
+        }
+
+        fragmentBuffer = offset > 0 ? Buffer.from(fragmentBuffer.subarray(offset)) : fragmentBuffer;
       });
 
       proc.stderr.on('data', (errChunk: Buffer) => {

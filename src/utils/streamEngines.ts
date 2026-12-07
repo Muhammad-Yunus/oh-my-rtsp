@@ -260,26 +260,53 @@ export function connectWsMse(
   }
 
   const syncLiveEdge = () => {
-    if (closed || !sourceBuffer || sourceBuffer.updating || videoEl.paused) return;
+    if (closed || !sourceBuffer || sourceBuffer.updating) return;
     if (sourceBuffer.buffered.length === 0) return;
-    // Wait until decoder has decoded at least the initial keyframe before seeking
-    if (videoEl.readyState < 2) {
-      videoEl.play().catch(() => {});
+
+    const lastIdx = sourceBuffer.buffered.length - 1;
+    const latestStart = sourceBuffer.buffered.start(lastIdx);
+    const latestEnd = sourceBuffer.buffered.end(lastIdx);
+
+    // Jump immediately into the latest buffered range if stuck before start (e.g. skipped leading P-frames) or inside a gap
+    if (videoEl.currentTime < latestStart - 0.04 || videoEl.currentTime > latestEnd + 0.1) {
+      videoEl.currentTime = Math.max(latestStart, latestEnd - 0.12);
+      if (videoEl.playbackRate !== 1) videoEl.playbackRate = 1;
+      if (videoEl.paused) videoEl.play().catch(() => {});
       return;
     }
-    const start = sourceBuffer.buffered.start(0);
-    const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
-    const lag = end - videoEl.currentTime;
 
-    if (lag > 1.2) {
-      videoEl.currentTime = Math.max(start, end - 0.15);
+    if (videoEl.paused) {
+      if (videoEl.readyState >= 2) {
+        videoEl.play().catch(() => {});
+      }
+      return;
+    }
+
+    if (videoEl.readyState < 2) {
+      return;
+    }
+
+    const lag = latestEnd - videoEl.currentTime;
+    if (lag > 2.2) {
+      videoEl.currentTime = Math.max(latestStart, latestEnd - 0.18);
       if (videoEl.playbackRate !== 1) videoEl.playbackRate = 1;
-    } else if (lag > 0.35) {
-      if (videoEl.playbackRate !== 1.15) videoEl.playbackRate = 1.15;
+    } else if (lag > 0.55) {
+      if (videoEl.playbackRate !== 1.35) videoEl.playbackRate = 1.35;
+    } else if (lag > 0.25) {
+      if (videoEl.playbackRate !== 1.12) videoEl.playbackRate = 1.12;
     } else if (videoEl.playbackRate !== 1) {
       videoEl.playbackRate = 1;
     }
   };
+
+  const handleCanPlay = () => {
+    if (closed) return;
+    syncLiveEdge();
+    if (videoEl.paused) {
+      videoEl.play().catch(() => {});
+    }
+  };
+  videoEl.addEventListener('canplay', handleCanPlay);
 
   const flushQueue = () => {
     if (closed || !sourceBuffer || sourceBuffer.updating || queue.length === 0) return;
@@ -321,12 +348,12 @@ export function connectWsMse(
     sourceBuffer.addEventListener('updateend', () => {
       if (closed || !sourceBuffer) return;
       if (sourceBuffer.buffered.length > 0 && !sourceBuffer.updating) {
-        const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
-        const start = sourceBuffer.buffered.start(0);
-        // Keep last 3s so the active GOP's IDR keyframe is never evicted mid-decode
-        if (end - start > 8) {
+        const start0 = sourceBuffer.buffered.start(0);
+        const endLast = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
+        // Keep last 6s so multi-second GOP IDR keyframes are never evicted mid-decode
+        if (endLast - start0 > 14) {
           try {
-            sourceBuffer.remove(start, end - 3);
+            sourceBuffer.remove(start0, endLast - 6);
             return;
           } catch {
             // ignore
@@ -420,7 +447,7 @@ export function connectWsMse(
 
   liveSyncTimer = window.setInterval(() => {
     syncLiveEdge();
-  }, 250);
+  }, 200);
 
   let prevDecoded = 0;
   let zeroFrameSeconds = 0;
@@ -435,25 +462,26 @@ export function connectWsMse(
     const bitrateKbps = Math.round((bytesInWindow * 8) / 1000);
     bytesInWindow = 0;
 
-    if (fps === 0 && sourceBuffer && sourceBuffer.buffered.length > 0 && !sourceBuffer.updating) {
-      zeroFrameSeconds++;
-      if (zeroFrameSeconds >= 3) {
-        zeroFrameSeconds = 0;
-        const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
-        const start = sourceBuffer.buffered.start(0);
-        if (end - start > 0.25) {
-          videoEl.currentTime = Math.max(start, end - 0.1);
-          videoEl.play().catch(() => {});
-        }
-      }
-    } else {
-      zeroFrameSeconds = 0;
-    }
-
     let latencyMs: number | null = null;
     if (sourceBuffer && sourceBuffer.buffered.length > 0) {
-      const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
-      latencyMs = Math.max(0, Math.round((end - videoEl.currentTime) * 1000));
+      const lastIdx = sourceBuffer.buffered.length - 1;
+      const latestStart = sourceBuffer.buffered.start(lastIdx);
+      const latestEnd = sourceBuffer.buffered.end(lastIdx);
+      latencyMs = Math.max(0, Math.round((latestEnd - videoEl.currentTime) * 1000));
+
+      const hasUnplayedAhead =
+        latestEnd - videoEl.currentTime > 0.45 || videoEl.currentTime < latestStart - 0.04;
+
+      if (fps === 0 && !sourceBuffer.updating && hasUnplayedAhead) {
+        zeroFrameSeconds++;
+        if (zeroFrameSeconds >= 2) {
+          zeroFrameSeconds = 0;
+          videoEl.currentTime = Math.max(latestStart, latestEnd - 0.12);
+          videoEl.play().catch(() => {});
+        }
+      } else {
+        zeroFrameSeconds = 0;
+      }
     }
 
     cb.onTelemetry({
@@ -469,6 +497,7 @@ export function connectWsMse(
   return {
     cleanup: () => {
       closed = true;
+      videoEl.removeEventListener('canplay', handleCanPlay);
       if (liveSyncTimer !== null) window.clearInterval(liveSyncTimer);
       if (statsTimer !== null) window.clearInterval(statsTimer);
       if (ws && ws.readyState < WebSocket.CLOSING) {
