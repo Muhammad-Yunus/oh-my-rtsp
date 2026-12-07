@@ -262,14 +262,19 @@ export function connectWsMse(
   const syncLiveEdge = () => {
     if (closed || !sourceBuffer || sourceBuffer.updating || videoEl.paused) return;
     if (sourceBuffer.buffered.length === 0) return;
+    // Wait until decoder has decoded at least the initial keyframe before seeking
+    if (videoEl.readyState < 2) {
+      videoEl.play().catch(() => {});
+      return;
+    }
     const start = sourceBuffer.buffered.start(0);
     const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
     const lag = end - videoEl.currentTime;
 
-    if (lag > 0.75) {
-      videoEl.currentTime = Math.max(start, end - 0.08);
+    if (lag > 1.2) {
+      videoEl.currentTime = Math.max(start, end - 0.15);
       if (videoEl.playbackRate !== 1) videoEl.playbackRate = 1;
-    } else if (lag > 0.3) {
+    } else if (lag > 0.35) {
       if (videoEl.playbackRate !== 1.15) videoEl.playbackRate = 1.15;
     } else if (videoEl.playbackRate !== 1) {
       videoEl.playbackRate = 1;
@@ -301,7 +306,7 @@ export function connectWsMse(
     if (!mediaSource || mediaSource.readyState !== 'open' || sourceBuffer) return;
     const candidate = MediaSource.isTypeSupported(mimeCodec)
       ? mimeCodec
-      : 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"';
+      : 'video/mp4; codecs="avc1.640029"';
 
     if (!MediaSource.isTypeSupported(candidate)) {
       cb.onTelemetry({
@@ -318,9 +323,10 @@ export function connectWsMse(
       if (sourceBuffer.buffered.length > 0 && !sourceBuffer.updating) {
         const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
         const start = sourceBuffer.buffered.start(0);
-        if (end - start > 4) {
+        // Keep last 3s so the active GOP's IDR keyframe is never evicted mid-decode
+        if (end - start > 8) {
           try {
-            sourceBuffer.remove(start, end - 1.5);
+            sourceBuffer.remove(start, end - 3);
             return;
           } catch {
             // ignore
@@ -343,6 +349,8 @@ export function connectWsMse(
   objectUrl = URL.createObjectURL(mediaSource);
   videoEl.src = objectUrl;
 
+  const isWsRelay = wsUrl.includes('/ws/rtsp');
+
   mediaSource.addEventListener('sourceopen', () => {
     if (closed) return;
     try {
@@ -362,6 +370,7 @@ export function connectWsMse(
             const msg = JSON.parse(event.data);
             if (msg.type === 'mse' && typeof msg.value === 'string') {
               attachSourceBuffer(msg.value);
+              flushQueue();
             } else if (msg.type === 'error' && msg.value) {
               receivedError = true;
               cb.onTelemetry({ status: 'error', errorMessage: String(msg.value) });
@@ -375,8 +384,8 @@ export function connectWsMse(
         if (event.data instanceof ArrayBuffer) {
           const bytes = new Uint8Array(event.data);
           bytesInWindow += bytes.byteLength;
-          if (!sourceBuffer) {
-            attachSourceBuffer('video/mp4; codecs="avc1.42E01E, mp4a.40.2"');
+          if (!sourceBuffer && !isWsRelay) {
+            attachSourceBuffer('video/mp4; codecs="avc1.640029"');
           }
           queue.push(bytes);
           flushQueue();
@@ -411,9 +420,10 @@ export function connectWsMse(
 
   liveSyncTimer = window.setInterval(() => {
     syncLiveEdge();
-  }, 200);
+  }, 250);
 
   let prevDecoded = 0;
+  let zeroFrameSeconds = 0;
   statsTimer = window.setInterval(() => {
     if (closed) return;
     const quality = videoEl.getVideoPlaybackQuality?.();
@@ -424,6 +434,21 @@ export function connectWsMse(
 
     const bitrateKbps = Math.round((bytesInWindow * 8) / 1000);
     bytesInWindow = 0;
+
+    if (fps === 0 && sourceBuffer && sourceBuffer.buffered.length > 0 && !sourceBuffer.updating) {
+      zeroFrameSeconds++;
+      if (zeroFrameSeconds >= 3) {
+        zeroFrameSeconds = 0;
+        const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
+        const start = sourceBuffer.buffered.start(0);
+        if (end - start > 0.25) {
+          videoEl.currentTime = Math.max(start, end - 0.1);
+          videoEl.play().catch(() => {});
+        }
+      }
+    } else {
+      zeroFrameSeconds = 0;
+    }
 
     let latencyMs: number | null = null;
     if (sourceBuffer && sourceBuffer.buffered.length > 0) {

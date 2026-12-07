@@ -134,6 +134,26 @@ function extractAvcCodecFromMp4(chunk: Buffer): string | null {
   return `video/mp4; codecs="avc1.${profile}${compat}${level}"`;
 }
 
+/**
+ * Checks whether an accumulated buffer contains complete top-level MP4 boxes through `moov`.
+ */
+function findMoovEndOffset(buf: Buffer): number {
+  let offset = 0;
+  while (offset + 8 <= buf.length) {
+    const size = buf.readUInt32BE(offset);
+    if (size < 8) return -1;
+    const boxType = buf.toString('ascii', offset + 4, offset + 8);
+    if (offset + size > buf.length) {
+      return -1; // Incomplete box
+    }
+    offset += size;
+    if (boxType === 'moov') {
+      return offset;
+    }
+  }
+  return -1;
+}
+
 function buildDigestAuthHeader(
   method: string,
   uri: string,
@@ -370,6 +390,7 @@ async function startServer() {
     let currentProc: ReturnType<typeof spawn> | null = null;
     let receivedMoov = false;
     let headerSent = false;
+    let initBuffer: Buffer = Buffer.alloc(0);
     let stderrTail = '';
     let attemptedTranscodeFallback = mode === 'transcode';
     let attemptedUdpFallback = false;
@@ -378,10 +399,11 @@ async function startServer() {
       if (closed) return;
       receivedMoov = false;
       headerSent = false;
+      initBuffer = Buffer.alloc(0);
       stderrTail = '';
 
       const videoArgs = useTranscode
-        ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p']
+        ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', '30']
         : ['-c:v', 'copy'];
 
       const timeoutArgs = ffmpegRtspTimeoutFlag ? [ffmpegRtspTimeoutFlag, '7000000'] : [];
@@ -394,11 +416,11 @@ async function startServer() {
         transport,
         ...timeoutArgs,
         '-analyzeduration',
-        '300000',
+        '500000',
         '-probesize',
-        '131072',
+        '524288',
         '-fflags',
-        '+nobuffer+flush_packets+discardcorrupt',
+        '+nobuffer+flush_packets',
         '-flags',
         'low_delay',
         '-max_delay',
@@ -411,8 +433,10 @@ async function startServer() {
         '1',
         '-f',
         'mp4',
+        '-frag_duration',
+        '150000',
         '-movflags',
-        'frag_every_frame+empty_moov+default_base_moof',
+        'empty_moov+default_base_moof',
         '-reset_timestamps',
         '1',
         'pipe:1',
@@ -425,16 +449,21 @@ async function startServer() {
         if (closed || ws.readyState !== WebSocket.OPEN) return;
 
         if (!headerSent) {
-          const detectedCodec = extractAvcCodecFromMp4(chunk);
-          if (detectedCodec) {
-            receivedMoov = true;
-            headerSent = true;
-            ws.send(JSON.stringify({ type: 'mse', value: detectedCodec }));
-          } else if (chunk.includes(Buffer.from('moof'))) {
-            receivedMoov = true;
-            headerSent = true;
-            ws.send(JSON.stringify({ type: 'mse', value: 'video/mp4; codecs="avc1.640029"' }));
+          initBuffer = Buffer.concat([initBuffer, chunk]);
+          const moovEnd = findMoovEndOffset(initBuffer);
+          if (moovEnd === -1 && !initBuffer.includes(Buffer.from('moof'))) {
+            if (initBuffer.length < 256 * 1024) {
+              return; // Wait until full ftyp+moov init segment arrives
+            }
           }
+
+          const detectedCodec = extractAvcCodecFromMp4(initBuffer) || 'video/mp4; codecs="avc1.640029"';
+          receivedMoov = true;
+          headerSent = true;
+          ws.send(JSON.stringify({ type: 'mse', value: detectedCodec }));
+          ws.send(initBuffer, { binary: true });
+          initBuffer = Buffer.alloc(0);
+          return;
         }
 
         ws.send(chunk, { binary: true });
