@@ -239,6 +239,7 @@ export function connectWsMse(
   let sourceBuffer: SourceBuffer | null = null;
   let objectUrl: string | null = null;
   let statsTimer: number | null = null;
+  let liveSyncTimer: number | null = null;
   let bytesInWindow = 0;
   let receivedError = false;
   const queue: Uint8Array[] = [];
@@ -258,16 +259,39 @@ export function connectWsMse(
     return { cleanup: () => {} };
   }
 
+  const syncLiveEdge = () => {
+    if (closed || !sourceBuffer || sourceBuffer.updating || videoEl.paused) return;
+    if (sourceBuffer.buffered.length === 0) return;
+    const start = sourceBuffer.buffered.start(0);
+    const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
+    const lag = end - videoEl.currentTime;
+
+    if (lag > 0.75) {
+      videoEl.currentTime = Math.max(start, end - 0.08);
+      if (videoEl.playbackRate !== 1) videoEl.playbackRate = 1;
+    } else if (lag > 0.3) {
+      if (videoEl.playbackRate !== 1.15) videoEl.playbackRate = 1.15;
+    } else if (videoEl.playbackRate !== 1) {
+      videoEl.playbackRate = 1;
+    }
+  };
+
   const flushQueue = () => {
     if (closed || !sourceBuffer || sourceBuffer.updating || queue.length === 0) return;
     if (!mediaSource || mediaSource.readyState !== 'open') return;
     try {
-      const chunk = queue.shift();
-      if (chunk) {
-        const bufferCopy = new Uint8Array(chunk.byteLength);
-        bufferCopy.set(chunk);
-        sourceBuffer.appendBuffer(bufferCopy);
+      const batch = queue.splice(0, queue.length);
+      let totalBytes = 0;
+      for (const item of batch) totalBytes += item.byteLength;
+      if (totalBytes === 0) return;
+
+      const merged = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const item of batch) {
+        merged.set(item, offset);
+        offset += item.byteLength;
       }
+      sourceBuffer.appendBuffer(merged);
     } catch {
       // Buffer full or transient decode error
     }
@@ -291,21 +315,18 @@ export function connectWsMse(
     sourceBuffer.mode = 'segments';
     sourceBuffer.addEventListener('updateend', () => {
       if (closed || !sourceBuffer) return;
-      // Keep buffered tail tight for low-latency live viewing
       if (sourceBuffer.buffered.length > 0 && !sourceBuffer.updating) {
         const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
         const start = sourceBuffer.buffered.start(0);
-        if (end - start > 10) {
+        if (end - start > 4) {
           try {
-            sourceBuffer.remove(start, end - 4);
+            sourceBuffer.remove(start, end - 1.5);
             return;
           } catch {
             // ignore
           }
         }
-        if (videoEl.currentTime < end - 2.5 && !videoEl.paused) {
-          videoEl.currentTime = end - 0.3;
-        }
+        syncLiveEdge();
       }
       flushQueue();
     });
@@ -357,9 +378,6 @@ export function connectWsMse(
           if (!sourceBuffer) {
             attachSourceBuffer('video/mp4; codecs="avc1.42E01E, mp4a.40.2"');
           }
-          if (queue.length > 60) {
-            queue.splice(0, queue.length - 20);
-          }
           queue.push(bytes);
           flushQueue();
         }
@@ -391,6 +409,10 @@ export function connectWsMse(
     }
   });
 
+  liveSyncTimer = window.setInterval(() => {
+    syncLiveEdge();
+  }, 200);
+
   let prevDecoded = 0;
   statsTimer = window.setInterval(() => {
     if (closed) return;
@@ -403,11 +425,18 @@ export function connectWsMse(
     const bitrateKbps = Math.round((bytesInWindow * 8) / 1000);
     bytesInWindow = 0;
 
+    let latencyMs: number | null = null;
+    if (sourceBuffer && sourceBuffer.buffered.length > 0) {
+      const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
+      latencyMs = Math.max(0, Math.round((end - videoEl.currentTime) * 1000));
+    }
+
     cb.onTelemetry({
       width: videoEl.videoWidth || 0,
       height: videoEl.videoHeight || 0,
       fps,
       bitrateKbps: bitrateKbps > 0 ? bitrateKbps : null,
+      latencyMs,
       droppedFrames,
     });
   }, 1000);
@@ -415,6 +444,7 @@ export function connectWsMse(
   return {
     cleanup: () => {
       closed = true;
+      if (liveSyncTimer !== null) window.clearInterval(liveSyncTimer);
       if (statsTimer !== null) window.clearInterval(statsTimer);
       if (ws && ws.readyState < WebSocket.CLOSING) {
         ws.close(1000);
@@ -422,6 +452,7 @@ export function connectWsMse(
       if (objectUrl) {
         URL.revokeObjectURL(objectUrl);
       }
+      videoEl.playbackRate = 1;
       videoEl.removeAttribute('src');
       videoEl.load();
     },
