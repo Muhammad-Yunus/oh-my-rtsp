@@ -5,7 +5,7 @@
   &nbsp;Oh My RTSP
 </h1>
 
-**Retro-styled multi-camera RTSP, WebRTC, HLS, and MJPEG surveillance monitor with an integrated Node.js + FFmpeg WebSocket fMP4 relay.**
+**Retro-styled multi-camera RTSP, WebRTC, HLS, MJPEG, and Seeed Studio reCamera AI WebSocket monitor with an integrated Node.js + FFmpeg fMP4 relay.**
 
 <p>
   <img src="https://img.shields.io/badge/React-19-E5A632?style=for-the-badge&logo=react&logoColor=4C2215&labelColor=F2EAC5" alt="React 19" />
@@ -26,12 +26,13 @@
 
 ## Overview
 
-**Oh My RTSP** lets you monitor raw `rtsp://` and `rtsps://` IP cameras directly inside your web browser alongside WebRTC WHEP, HLS (`.m3u8`), WebSocket MSE, MJPEG, local webcams, and a built-in 30fps SMPTE diagnostic test signal—wrapped in a tactile warm-cream and dark-espresso retro studio interface.
+**Oh My RTSP** lets you monitor raw `rtsp://` and `rtsps://` IP cameras and **Seeed Studio reCamera** Node-RED AI WebSocket streams (`ws://<ip>:8090`) directly inside your web browser alongside WebRTC WHEP, HLS (`.m3u8`), WebSocket MSE, MJPEG, local webcams, and a built-in 30fps SMPTE diagnostic test signal—wrapped in a tactile warm-cream and dark-espresso retro studio interface.
 
 ### Key Capabilities
 
-- **Integrated RTSP-to-MSE Relay**: Streams raw `rtsp://` cameras over WebSocket fragmented MP4 (`/ws/rtsp`) powered by FFmpeg with zero-reencode copy mode and automatic `libx264` ultrafast zerolatency fallback when codecs like H.265/HEVC or MJPEG need browser transcoding.
-- **Multi-Protocol Engine**: Supports integrated backend relay, **WebRTC WHEP**, **go2rtc** (WebRTC & MSE), **MediaMTX** (WHEP & HLS), **HLS (`hls.js`)**, **HTTP MJPEG**, **Webcam (`getUserMedia`)**, and **SMPTE 30fps Canvas Test Signal**.
+- **Integrated RTSP-to-MSE Relay**: Streams raw `rtsp://` cameras over WebSocket fragmented MP4 (`/ws/rtsp`) powered by FFmpeg (`frag_every_frame` zero-hold muxing, atomic `moof+mdat` box framing, keyframe-aligned startup, and automatic `libx264` ultrafast zerolatency fallback for H.265/HEVC or MJPEG).
+- **Seeed Studio reCamera AI (`ws://...:8090`)**: Connects directly to reCamera Node-RED SSCMA preview WebSockets, decoding base64 JPEG frames and compositing live AI overlays (bounding boxes, track IDs, classification bars, segmentation polygons, lines, and COCO-17 pose skeletons) onto Canvas/Video.
+- **Multi-Protocol Engine**: Supports integrated backend relay, **Seeed reCamera WS**, **WebRTC WHEP**, **go2rtc** (WebRTC & MSE), **MediaMTX** (WHEP & HLS), **HLS (`hls.js`)**, **HTTP MJPEG**, **Webcam (`getUserMedia`)**, and **SMPTE 30fps Canvas Test Signal**.
 - **Operator Multi-Grid Workspace**: Switch seamlessly between `1x1`, `2x2`, `3x3`, and `4x4` monitor grids with one-click tile maximization, **Digital PTZ** (mouse wheel zoom + drag pan), **PNG/JPEG snapshot capture**, and client-side **WebM video recording**.
 - **Live RTSP Probe & SDP Inspector**: Executes real TCP `RTSP OPTIONS` and `DESCRIBE` handshakes (supporting Basic & MD5 Digest authentication) via `POST /api/rtsp/probe` and inspects browser WebCodecs / WebRTC hardware decode capabilities.
 - **Gateway YAML Configurator & Local Persistence**: Auto-generates ready-to-run `go2rtc.yaml` and `mediamtx.yml` configs from your camera directory, stores profiles in `localStorage`, and supports JSON backup import/export with Indonesian & English UI support.
@@ -57,8 +58,8 @@ oh-my-rtsp/
 │   │   └── stream.ts            # Shared camera, gateway, layout, and SDP TypeScript types
 │   ├── utils/
 │   │   ├── i18n.ts              # Bilingual copy dictionary (Indonesian & English)
-│   │   ├── rtspParser.ts        # RTSP URL & RFC 4566 SDP parser
-│   │   └── streamEngines.ts     # WebSocket MSE, WHEP, HLS.js, Webcam & Canvas engines
+│   │   ├── rtspParser.ts        # RTSP, reCamera WS & RFC 4566 SDP parser
+│   │   └── streamEngines.ts     # MSE, reCamera AI WS, WHEP, HLS.js, Webcam & Canvas engines
 │   ├── App.tsx                  # Main workspace shell, sidebar directory & multi-grid state
 │   ├── index.css                # Tailwind v4 theme variables & custom retro scrollbars
 │   └── main.tsx                 # React 19 entry point
@@ -80,14 +81,18 @@ oh-my-rtsp/
 
 1. **Integrated RTSP Relay (`WS /ws/rtsp`)**:
    - Validates `rtsp://` / `rtsps://` targets and blocks unspecified or link-local metadata ranges (`169.254.0.0/16`, `0.0.0.0`).
-   - Probes `ffmpeg -h demuxer=rtsp` at startup to automatically pick `-stimeout` (FFmpeg 4.x) or `-timeout` (FFmpeg 5.0+), then spawns `ffmpeg` without shell interpolation (`shell: false`) outputting fragmented MP4 (`frag_keyframe+empty_moov+default_base_moof`).
-   - Inspects the `avcC` atom in the initialization segment to emit exact RFC 6381 MIME strings (`video/mp4; codecs="avc1.PPCCLL"`) to the browser `MediaSource` buffer.
+   - Probes `ffmpeg -h demuxer=rtsp` at startup to automatically pick `-stimeout` (FFmpeg 4.x) or `-timeout` (FFmpeg 5.0+), then spawns `ffmpeg` without shell interpolation (`shell: false`) outputting fragmented MP4 (`empty_moov+default_base_moof+frag_every_frame` with `-avoid_negative_ts make_zero`).
+   - Inspects the `avcC` atom in the initialization segment to emit exact RFC 6381 MIME strings (`video/mp4; codecs="avc1.PPCCLL"`) to the browser `MediaSource` buffer, frames atomic `moof+mdat` fragments, and skips leading undecodable P-frames before the first IDR keyframe.
    - Automatically falls back to UDP if an embedded RTSP server rejects TCP (`461 Unsupported Transport`), and falls back once from `-c:v copy` to `libx264` ultrafast zerolatency transcoding if the upstream stream fails before `moov` emission.
-2. **Live RTSP Probe (`POST /api/rtsp/probe`)**:
+2. **Seeed Studio reCamera AI Stream (`ws://<ip>:8090` / `recamera://`)**:
+   - Connects directly from the browser to reCamera's Node-RED SSCMA WebSocket preview endpoint (supporting both text and binary UTF-8 JSON payloads).
+   - Decodes base64 JPEG frames off-thread via `createImageBitmap`, renders real-time AI overlays (`boxes`, `tracks`, `classes`, `segments`, `lines`, and COCO-17 `keypoints`) onto an offscreen canvas, and pipes `canvas.captureStream(30)` into `<video>` for unified PTZ, Snapshot, and WebM recording.
+   - Use `http://localhost:3000` when connecting directly to LAN `ws://...:8090` cameras (browsers block insecure `ws://` LAN sockets from `https://` pages).
+3. **Live RTSP Probe (`POST /api/rtsp/probe`)**:
    - Opens a raw Node.js TCP socket to the camera host/port, sends `OPTIONS` and `DESCRIBE`, handles `401 Unauthorized` retries (Basic & MD5 Digest auth), and returns the raw SDP payload to the SDP Inspector view.
-3. **Direct Edge Bypass (`WebRTC WHEP` / `HLS.js` / `MJPEG` / `Local`)**:
+4. **Direct Edge Bypass (`WebRTC WHEP` / `HLS.js` / `MJPEG` / `Local`)**:
    - Non-RTSP or externally bridged streams connect directly from the browser using `RTCPeerConnection`, `hls.js`, native `<img>` streams, `navigator.mediaDevices.getUserMedia`, or an offscreen 30fps `HTMLCanvasElement` generator.
-4. **Health & Capacity (`GET /api/health`)**:
+5. **Health & Capacity (`GET /api/health`)**:
    - Reports FFmpeg binary readiness and tracks active concurrent WebSocket relays (capped at `16` streams by default).
 
 ---
@@ -97,9 +102,9 @@ oh-my-rtsp/
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
 | **Frontend UI** | React 19, TypeScript, Tailwind CSS v4, Lucide Icons | Multi-grid dashboard, retro UI components, digital PTZ |
-| **Media Playback** | MSE (`MediaSource`), `hls.js`, WebRTC (`RTCPeerConnection`), `MediaRecorder` | Low-latency video decoding, snapshots, WebM recording |
-| **Backend Server** | Node.js 22+, Express 4, `ws` (WebSocketServer), `tsx` | Static/Vite serving, REST API, WebSocket fMP4 streaming |
-| **Media Transmuxing** | FFmpeg (`copy`, UDP/TCP & `libx264` fallback) | RTSP ingestion and fragmented MP4 packaging |
+| **Media Playback** | MSE (`MediaSource`), `Canvas 2D` + `createImageBitmap`, `hls.js`, WebRTC, `MediaRecorder` | Low-latency fMP4 & reCamera AI JPEG decoding, snapshots, WebM recording |
+| **Backend Server** | Node.js 22+, Express 4, `ws` (WebSocketServer), `tsx` | Static/Vite serving, REST API, atomic WebSocket fMP4 relay |
+| **Media Transmuxing** | FFmpeg (`copy` / `frag_every_frame`, UDP/TCP & `libx264` fallback) | RTSP ingestion and low-latency fragmented MP4 packaging |
 | **Build Tooling** | Vite 8, `@tailwindcss/vite`, TypeScript (`tsc --noEmit`) | Fast bundling, type checking, production asset build |
 
 ---
