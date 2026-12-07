@@ -803,3 +803,473 @@ export function connectTestPattern(
     },
   };
 }
+
+interface ReCameraPayload {
+  resolution?: [number, number];
+  image?: string;
+  labels?: string[];
+  tracks?: (string | number)[];
+  lines?: number[][];
+  boxes?: number[][];
+  classes?: [number, number][];
+  segments?: [number[] | undefined, number[] | undefined][];
+  keypoints?: [number[] | undefined, number[][]][];
+}
+
+const RECAMERA_COLORS = [
+  '#FF0000',
+  '#FF4500',
+  '#FF6347',
+  '#FF8C00',
+  '#FFA500',
+  '#FFD700',
+  '#32CD32',
+  '#006400',
+  '#4169E1',
+  '#0000FF',
+  '#1E90FF',
+  '#00FFFF',
+  '#00CED1',
+  '#20B2AA',
+  '#FF1493',
+  '#FF69B4',
+  '#800080',
+  '#8A2BE2',
+  '#9400D3',
+  '#9932CC',
+];
+
+function getReCameraColor(index: number, opacity = 1): string {
+  const safeIdx = Math.abs(Math.floor(index)) % RECAMERA_COLORS.length;
+  const hex = RECAMERA_COLORS[safeIdx];
+  if (opacity < 1 && opacity >= 0) {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+  }
+  return hex;
+}
+
+const COCO_SKELETON: [number, number, number][] = [
+  [0, 1, 0],
+  [0, 2, 0],
+  [1, 3, 0],
+  [2, 4, 0],
+  [3, 5, 0],
+  [4, 6, 0],
+  [5, 6, 1],
+  [5, 11, 2],
+  [6, 12, 2],
+  [11, 12, 2],
+  [5, 7, 1],
+  [7, 9, 1],
+  [6, 8, 6],
+  [8, 10, 1],
+  [11, 13, 3],
+  [13, 15, 3],
+  [12, 14, 3],
+  [14, 16, 3],
+];
+
+function decodeBase64JpegBytes(rawBase64: string): Uint8Array<ArrayBuffer> {
+  const clean = rawBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+  const bin = atob(clean);
+  const len = bin.length;
+  const bytes = new Uint8Array(new ArrayBuffer(len));
+  for (let i = 0; i < len; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function drawReCameraOverlays(
+  ctx: CanvasRenderingContext2D,
+  data: ReCameraPayload,
+  width: number,
+  height: number
+) {
+  const fontSize = Math.max(12, Math.round(height / 24));
+  const strokeW = Math.max(2, Math.round(height / 360));
+  const labelHeight = fontSize + 6;
+
+  const drawBox = (box: number[], idx: number) => {
+    if (!Array.isArray(box) || box.length < 6) return;
+    const [cx, cy, w, h, score, tar] = box;
+    const color = getReCameraColor(tar);
+    const tarStr = data.labels?.[idx] ?? `NA-${tar}`;
+    const labelText = data.tracks?.[idx] !== undefined
+      ? `#${data.tracks[idx]}: ${tarStr}(${score})`
+      : `${tarStr}(${score})`;
+
+    const left = cx - w / 2;
+    const top = cy - h / 2;
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = strokeW;
+    ctx.strokeRect(left, top, w, h);
+
+    ctx.font = `600 ${fontSize}px Arial, sans-serif`;
+    const measuredW = ctx.measureText(labelText).width + 10;
+    const labelW = Math.max(w, measuredW);
+    const labelY = top < labelHeight ? top : top - labelHeight;
+
+    ctx.fillStyle = color;
+    ctx.fillRect(left, labelY, labelW, labelHeight);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labelText, left + 5, labelY + labelHeight / 2);
+  };
+
+  // Lines
+  if (Array.isArray(data.lines)) {
+    data.lines.forEach((line, i) => {
+      if (!Array.isArray(line) || line.length < 4) return;
+      ctx.strokeStyle = getReCameraColor(i);
+      ctx.lineWidth = Math.max(1.5, strokeW * 0.75);
+      ctx.beginPath();
+      ctx.moveTo(line[0] * 0.01 * width, line[1] * 0.01 * height);
+      ctx.lineTo(line[2] * 0.01 * width, line[3] * 0.01 * height);
+      ctx.stroke();
+    });
+  }
+
+  // Boxes
+  if (Array.isArray(data.boxes)) {
+    data.boxes.forEach((box, i) => drawBox(box, i));
+  }
+
+  // Classification bars
+  if (Array.isArray(data.classes) && data.classes.length > 0) {
+    const rectW = width / data.classes.length;
+    ctx.font = `700 ${fontSize}px Arial, sans-serif`;
+    ctx.textBaseline = 'middle';
+    data.classes.forEach(([score, tar], i) => {
+      const tarStr = data.labels?.[i] ?? `NA-${tar}`;
+      const rectX = Math.min(rectW * i, width - rectW);
+      ctx.fillStyle = getReCameraColor(tar, 0.35);
+      ctx.fillRect(rectX, 0, rectW, labelHeight);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(`${tarStr}: ${score}`, Math.max(5, rectX + 5), labelHeight / 2);
+    });
+  }
+
+  // Segmentation polygons + boxes
+  if (Array.isArray(data.segments)) {
+    data.segments.forEach((segment, i) => {
+      const box = segment?.[0];
+      const polygon = segment?.[1];
+      let color = getReCameraColor(i);
+      let rgba = getReCameraColor(i, 0.3);
+      if (Array.isArray(box) && box.length === 6) {
+        const tar = box[5];
+        color = getReCameraColor(tar);
+        rgba = getReCameraColor(tar, 0.3);
+        drawBox(box, i);
+      }
+      if (Array.isArray(polygon) && polygon.length >= 6) {
+        ctx.beginPath();
+        ctx.moveTo(polygon[0], polygon[1]);
+        for (let p = 2; p < polygon.length; p += 2) {
+          ctx.lineTo(polygon[p], polygon[p + 1]);
+        }
+        ctx.closePath();
+        ctx.fillStyle = rgba;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = strokeW;
+        ctx.stroke();
+      }
+    });
+  }
+
+  // Keypoints / Human pose skeleton
+  if (Array.isArray(data.keypoints)) {
+    data.keypoints.forEach((entry, i) => {
+      const box = entry?.[0];
+      const pts = entry?.[1];
+      if (Array.isArray(box) && box.length === 6) {
+        drawBox(box, i);
+      }
+      if (!Array.isArray(pts) || pts.length === 0) return;
+
+      const validPts = new Set<number>();
+      for (let j = 0; j < pts.length; j++) {
+        const pt = pts[j];
+        if (!Array.isArray(pt) || pt.length < 2) continue;
+        const px = pt[0];
+        const py = pt[1];
+        const target = pt[3] !== undefined ? pt[3] : j;
+        if (Array.isArray(box) && box.length >= 4) {
+          if (
+            px > box[0] - box[2] / 2 &&
+            px < box[0] + box[2] / 2 &&
+            py > box[1] - box[3] / 2 &&
+            py < box[1] + box[3] / 2
+          ) {
+            validPts.add(target);
+          }
+        } else {
+          validPts.add(target);
+        }
+      }
+
+      if (pts.length === 17) {
+        ctx.lineWidth = strokeW;
+        for (const [a, b, colorIdx] of COCO_SKELETON) {
+          if (validPts.has(a) && validPts.has(b) && pts[a] && pts[b]) {
+            ctx.strokeStyle = getReCameraColor(colorIdx);
+            ctx.beginPath();
+            ctx.moveTo(pts[a][0], pts[a][1]);
+            ctx.lineTo(pts[b][0], pts[b][1]);
+            ctx.stroke();
+          }
+        }
+      }
+
+      const radius = Math.max(3, Math.round(height / 200));
+      for (let j = 0; j < pts.length; j++) {
+        const pt = pts[j];
+        if (!Array.isArray(pt) || pt.length < 2) continue;
+        const target = pt[3] !== undefined ? pt[3] : j;
+        if (!validPts.has(target)) continue;
+        const color = getReCameraColor(target);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(pt[0], pt[1], radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  }
+}
+
+/**
+ * Connects to a Seeed Studio reCamera Node-RED SSCMA WebSocket stream (default ws://<ip>:8090)
+ * delivering base64 JPEG frames and real-time AI detection overlays.
+ */
+export function connectReCameraWs(
+  wsUrl: string,
+  videoEl: HTMLVideoElement,
+  cb: EngineCallbacks
+): StreamSession {
+  let closed = false;
+  let ws: WebSocket | null = null;
+  let statsTimer: number | null = null;
+  let bytesInWindow = 0;
+  let framesInWindow = 0;
+  let lastRenderMs: number | null = null;
+  let decoding = false;
+  let pendingPayload: ReCameraPayload | null = null;
+  let isFirstFrame = true;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    ctx.fillStyle = '#1D0E08';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  const stream = canvas.captureStream(30);
+  videoEl.srcObject = stream;
+  cb.onMediaStream?.(stream);
+  videoEl.play().catch(() => {});
+
+  cb.onTelemetry({
+    status: 'connecting',
+    errorMessage: null,
+    resolvedUrl: wsUrl,
+    activeProtocol: 'reCamera AI (WS)',
+  });
+
+  const textDecoder = new TextDecoder();
+
+  const renderPayload = async (payload: ReCameraPayload) => {
+    if (closed || !ctx) return;
+    if (decoding) {
+      pendingPayload = payload;
+      return;
+    }
+
+    decoding = true;
+    const t0 = performance.now();
+    try {
+      let targetW = canvas.width;
+      let targetH = canvas.height;
+      if (
+        Array.isArray(payload.resolution) &&
+        Number.isFinite(payload.resolution[0]) &&
+        Number.isFinite(payload.resolution[1]) &&
+        payload.resolution[0] > 0 &&
+        payload.resolution[1] > 0
+      ) {
+        targetW = payload.resolution[0];
+        targetH = payload.resolution[1];
+      }
+
+      if (payload.image) {
+        const jpegBytes = decodeBase64JpegBytes(payload.image);
+        const blob = new Blob([jpegBytes], { type: 'image/jpeg' });
+        const bitmap = await createImageBitmap(blob);
+        try {
+          if (closed) return;
+          if (!payload.resolution && bitmap.width > 0 && bitmap.height > 0) {
+            targetW = bitmap.width;
+            targetH = bitmap.height;
+          }
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+          }
+          ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+        } finally {
+          bitmap.close();
+        }
+      } else {
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        ctx.fillStyle = '#110906';
+        ctx.fillRect(0, 0, targetW, targetH);
+        const warnSize = Math.max(14, Math.round(targetH / 26));
+        ctx.fillStyle = '#E5A632';
+        ctx.font = `600 ${warnSize}px Arial, sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.fillText(
+          'Debug mode node model belum aktif (hanya overlay AI yang dikirim).',
+          16,
+          Math.max(16, Math.round(targetH * 0.08))
+        );
+      }
+
+      drawReCameraOverlays(ctx, payload, targetW, targetH);
+
+      framesInWindow++;
+      lastRenderMs = Math.max(1, Math.round(performance.now() - t0));
+
+      if (isFirstFrame) {
+        isFirstFrame = false;
+        cb.onTelemetry({
+          status: 'live',
+          width: targetW,
+          height: targetH,
+          codec: payload.image ? 'JPEG + AI' : 'AI OVERLAY',
+          errorMessage: null,
+        });
+        videoEl.play().catch(() => {});
+      }
+    } catch {
+      // Ignore malformed individual frames
+    } finally {
+      decoding = false;
+      if (!closed && pendingPayload) {
+        const next = pendingPayload;
+        pendingPayload = null;
+        void renderPayload(next);
+      }
+    }
+  };
+
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.protocol === 'https:' &&
+      wsUrl.toLowerCase().startsWith('ws://')
+    ) {
+      throw new Error(
+        `Browser memblokir WebSocket ws:// (${wsUrl}) dari halaman HTTPS. Jalankan aplikasi secara lokal di http://localhost:3000 atau gunakan wss://.`
+      );
+    }
+
+    ws = new WebSocket(wsUrl);
+    ws.binaryType = 'arraybuffer';
+
+    ws.onopen = () => {
+      if (closed) return;
+      cb.onTelemetry({
+        status: 'live',
+        codec: 'reCamera WS',
+        errorMessage: null,
+      });
+    };
+
+    ws.onmessage = (event) => {
+      if (closed) return;
+      try {
+        let jsonText = '';
+        if (typeof event.data === 'string') {
+          jsonText = event.data;
+          bytesInWindow += jsonText.length;
+        } else if (event.data instanceof ArrayBuffer) {
+          const bytes = new Uint8Array(event.data);
+          bytesInWindow += bytes.byteLength;
+          jsonText = textDecoder.decode(bytes);
+        } else {
+          return;
+        }
+
+        const parsed = JSON.parse(jsonText) as { data?: ReCameraPayload } & ReCameraPayload;
+        const payload: ReCameraPayload = parsed?.data ? parsed.data : parsed;
+        void renderPayload(payload);
+      } catch {
+        // Ignore non-JSON frame
+      }
+    };
+
+    ws.onerror = () => {
+      if (closed) return;
+      cb.onTelemetry({
+        status: 'error',
+        errorMessage: `Gagal terhubung ke WebSocket reCamera (${wsUrl}). Pastikan port 8090 aktif di Node-RED/reCamera & satu jaringan LAN.`,
+      });
+    };
+
+    ws.onclose = (ev) => {
+      if (closed) return;
+      if (ev.code !== 1000) {
+        cb.onTelemetry({
+          status: 'error',
+          errorMessage: `Koneksi reCamera terputus (kode ${ev.code}).`,
+        });
+      }
+    };
+  } catch (err) {
+    cb.onTelemetry({
+      status: 'error',
+      errorMessage: err instanceof Error ? err.message : 'Gagal membuka WebSocket reCamera.',
+    });
+  }
+
+  statsTimer = window.setInterval(() => {
+    if (closed) return;
+    const fps = framesInWindow;
+    framesInWindow = 0;
+    const bitrateKbps = Math.round((bytesInWindow * 8) / 1000);
+    bytesInWindow = 0;
+
+    cb.onTelemetry({
+      width: canvas.width || videoEl.videoWidth || 0,
+      height: canvas.height || videoEl.videoHeight || 0,
+      fps,
+      bitrateKbps: bitrateKbps > 0 ? bitrateKbps : null,
+      latencyMs: lastRenderMs,
+    });
+  }, 1000);
+
+  return {
+    cleanup: () => {
+      closed = true;
+      pendingPayload = null;
+      if (statsTimer !== null) window.clearInterval(statsTimer);
+      if (ws && ws.readyState < WebSocket.CLOSING) {
+        ws.close(1000);
+      }
+      stream.getTracks().forEach((t) => t.stop());
+      videoEl.srcObject = null;
+    },
+  };
+}

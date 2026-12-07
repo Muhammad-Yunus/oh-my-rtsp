@@ -20,6 +20,7 @@ import { CameraStream, GatewaySettings, Language, StreamTelemetry } from '../typ
 import { parseRtspUrl, resolvePlaybackEndpoint } from '../utils/rtspParser';
 import {
   connectHls,
+  connectReCameraWs,
   connectTestPattern,
   connectWebcam,
   connectWebRtcWhep,
@@ -149,6 +150,16 @@ export const CameraTile: React.FC<CameraTileProps> = ({
         if (videoEl) {
           sessionRef.current = connectWsMse(resolved.playbackUrl, videoEl, {
             onTelemetry: patchTelemetry,
+          });
+        }
+        break;
+      case 'recamera-ws':
+        if (videoEl) {
+          sessionRef.current = connectReCameraWs(resolved.playbackUrl, videoEl, {
+            onTelemetry: patchTelemetry,
+            onMediaStream: (ms) => {
+              mediaStreamRef.current = ms;
+            },
           });
         }
         break;

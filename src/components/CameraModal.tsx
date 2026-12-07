@@ -12,6 +12,7 @@ interface CameraModalProps {
 }
 
 const URL_TEMPLATES = [
+  { label: 'Seeed reCamera WS (AI)', url: 'ws://192.168.0.100:8090' },
   { label: 'Hikvision RTSP', url: 'rtsp://admin:password@192.168.1.64:554/Streaming/Channels/101' },
   { label: 'Dahua / Amcrest', url: 'rtsp://admin:password@192.168.1.108:554/cam/realmonitor?channel=1&subtype=0' },
   { label: 'TP-Link Tapo', url: 'rtsp://username:password@192.168.1.50:554/stream1' },
@@ -164,6 +165,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
                 className="w-full rounded-md border-2 border-[#4C2215] bg-[#FFFBF0] px-3 py-2 text-xs font-semibold text-[#4C2215] focus:bg-white focus:outline-none"
               >
                 <option value="auto">Auto Detect (Rekomendasi)</option>
+                <option value="recamera-ws">Seeed reCamera AI (WebSocket :8090)</option>
                 <option value="rtsp">RTSP (via Gateway / Backend)</option>
                 <option value="webrtc-whep">WebRTC WHEP (HTTP POST SDP)</option>
                 <option value="go2rtc-webrtc">go2rtc WebRTC</option>

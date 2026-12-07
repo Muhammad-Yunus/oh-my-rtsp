@@ -19,11 +19,18 @@ export function detectProtocolFromUrl(rawUrl: string): StreamProtocol {
   if (lower.startsWith('rtsp://') || lower.startsWith('rtsps://')) {
     return 'rtsp';
   }
+  if (lower.startsWith('recamera://') || lower.startsWith('recameras://')) {
+    return 'recamera-ws';
+  }
   if (lower.includes('/api/webrtc')) {
     return 'go2rtc-webrtc';
   }
   if (lower.includes('/api/ws') || lower.startsWith('ws://') || lower.startsWith('wss://')) {
-    return lower.includes('/api/ws') ? 'go2rtc-mse' : 'ws-fmp4';
+    if (lower.includes('/api/ws')) return 'go2rtc-mse';
+    if (/^wss?:\/\/[^/?#]+:8090(?:[/?#]|$)/.test(lower) || lower.includes('recamera') || lower.includes('sscma')) {
+      return 'recamera-ws';
+    }
+    return 'ws-fmp4';
   }
   if (lower.endsWith('/whep') || lower.includes('/whep?')) {
     return 'webrtc-whep';
@@ -129,6 +136,32 @@ export function resolvePlaybackEndpoint(
   const parsed = parseRtspUrl(rawUrl);
   const effectiveProtocol =
     explicitProtocol === 'auto' ? parsed.detectedProtocol : explicitProtocol;
+
+  if (effectiveProtocol === 'recamera-ws') {
+    let wsUrl = rawUrl.trim();
+    const hadExplicitPort = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]+:\d+/.test(wsUrl);
+    const isRecameraScheme = /^recameras?:\/\//i.test(wsUrl);
+    wsUrl = wsUrl
+      .replace(/^recamera:\/\//i, 'ws://')
+      .replace(/^recameras:\/\//i, 'wss://')
+      .replace(/^http:\/\//i, 'ws://')
+      .replace(/^https:\/\//i, 'wss://');
+    if (isRecameraScheme && !hadExplicitPort) {
+      try {
+        const u = new URL(wsUrl.replace(/^ws/i, 'http'));
+        u.port = '8090';
+        wsUrl = u.toString().replace(/^http/i, wsUrl.toLowerCase().startsWith('wss://') ? 'wss' : 'ws');
+      } catch {
+        // leave as-is
+      }
+    }
+    return {
+      effectiveProtocol: 'recamera-ws',
+      playbackUrl: wsUrl,
+      needsGateway: false,
+      streamNameSlug: parsed.streamSlug,
+    };
+  }
 
   if (effectiveProtocol !== 'rtsp') {
     return {

@@ -6,6 +6,7 @@ export type StreamProtocol =
   | 'hls'
   | 'mjpeg'
   | 'ws-fmp4'
+  | 'recamera-ws'
   | 'rtsp'
   | 'webcam'
   | 'test-pattern';
