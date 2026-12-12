@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 build/
 dist/
 coverage/
@@ -8,3 +8,11 @@ coverage/
 !.env.example
 public/assets/aistudio/
 public/assets/aistudio
+
+# native launcher build artifacts
+native/.icon-profile/
+native/server.cjs
+native/icon.png
+native/oh-my-rtsp.ico
+native/OhMyRTSP.exe
+
